@@ -32,6 +32,7 @@ import {
 	Terminal,
 	Wrench,
 	Calculator,
+	Receipt,
 } from "lucide-react";
 
 interface SidebarProps {
@@ -173,6 +174,9 @@ export default function Sidebar({
 	// Kỹ thuật & bảo trì
 	const showTechnical = access.technical;
 
+	// KiotViet FnB (quản trị)
+	const showKiotviet = access.kiotviet;
+
 	// Báo cáo
 	const showReports = access.reports;
 
@@ -284,6 +288,14 @@ export default function Sidebar({
 						<>
 							<SectionLabel>Bán hàng online</SectionLabel>
 							<NavItem icon={Store} label="Đơn online" path="/online-orders" />
+						</>
+					)}
+
+					{/* KiotViet FnB (quản trị) */}
+					{showKiotviet && (
+						<>
+							<SectionLabel>KiotViet FnB</SectionLabel>
+							<NavItem icon={Receipt} label="Doanh thu KiotViet" path="/kiotviet" />
 						</>
 					)}
 

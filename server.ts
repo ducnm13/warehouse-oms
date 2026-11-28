@@ -11,6 +11,7 @@ import ExcelJS from "exceljs";
 import { formatDate, formatNumber } from "./src/lib/utils";
 import fs from "fs";
 import { attachRealtime, mountV1Api } from "./apps/api/src/index";
+import { createKiotVietWebhookRouter } from "./apps/api/src/modules/kiotviet/kiotviet.webhook";
 
 process.on("unhandledRejection", (reason, promise) => {
 	console.error("Unhandled Rejection at:", promise, "reason:", reason);
@@ -78,6 +79,10 @@ ${allocationText}
 async function startServer() {
 	const app = express();
 	const PORT = Number(process.env.PORT) || 3000;
+
+	// Webhook KiotViet cần đọc raw body để xác thực X-Hub-Signature, phải đặt
+	// TRƯỚC express.json. Handler trả 200 ngay rồi xử lý nền trong < 5 giây.
+	app.use("/api/webhooks/kiotviet", createKiotVietWebhookRouter());
 
 	app.use(express.json({ limit: "10mb" }));
 	app.use(express.urlencoded({ extended: true, limit: "10mb" }));
@@ -1102,6 +1107,13 @@ async function startServer() {
 	// Versioned modular API. Legacy /api routes remain available during the
 	// strangler migration so current pages continue to work unchanged.
 	await mountV1Api(app);
+
+	// Worker polling KiotViet FnB (mặc định 30 giây/lần). Tắt bằng
+	// KIOTVIET_SYNC_ENABLED=false; tự bỏ qua nếu chưa cấu hình credentials.
+	const { startKiotVietSyncWorker } = await import(
+		"./apps/api/src/modules/kiotviet/kiotviet.worker"
+	);
+	startKiotVietSyncWorker();
 
 	// Tự động đồng bộ trạng thái SPX cho đơn online (mặc định 15 phút/lần).
 	// Tắt bằng SPX_SYNC_ENABLED=false, đổi chu kỳ bằng SPX_SYNC_MINUTES.

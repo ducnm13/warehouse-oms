@@ -1845,3 +1845,100 @@ model product_cost_sheet_lines {
   @@index([packagingId], map: "cost_sheet_line_packaging_idx")
   @@index([costCenterId], map: "cost_sheet_line_center_idx")
 }
+
+model kv_branches {
+  id        Int      @id
+  name      String   @db.VarChar(255)
+  address   String?  @db.VarChar(500)
+  phone     String?  @db.VarChar(50)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model kv_invoices {
+  id               BigInt               @id
+  code             String               @default("") @db.VarChar(80)
+  branchId         Int?
+  branchName       String?              @db.VarChar(255)
+  purchaseDate     DateTime
+  createdDate      DateTime?
+  status           Int                  @default(1)
+  statusValue      String?              @db.VarChar(80)
+  customerId       Int?
+  customerName     String?              @db.VarChar(255)
+  customerPhone    String?              @db.VarChar(50)
+  total            Decimal              @default(0.00) @db.Decimal(18, 2)
+  subTotal         Decimal              @default(0.00) @db.Decimal(18, 2)
+  discount         Decimal              @default(0.00) @db.Decimal(18, 2)
+  totalPayment     Decimal              @default(0.00) @db.Decimal(18, 2)
+  paidAmount       Decimal              @default(0.00) @db.Decimal(18, 2)
+  debtAmount       Decimal              @default(0.00) @db.Decimal(18, 2)
+  saleChannel      String?              @db.VarChar(100)
+  note             String?              @db.Text
+  lastModifiedDate DateTime?
+  rawPayload       String?              @db.LongText
+  syncedAt         DateTime             @default(now())
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @default(now()) @updatedAt
+  items            kv_invoice_items[]
+  payments         kv_invoice_payments[]
+
+  @@index([code], map: "kv_invoice_code_idx")
+  @@index([branchId, purchaseDate], map: "kv_invoice_branch_date_idx")
+  @@index([purchaseDate, status], map: "kv_invoice_date_status_idx")
+  @@index([status], map: "kv_invoice_status_idx")
+  @@index([lastModifiedDate], map: "kv_invoice_modified_idx")
+}
+
+model kv_invoice_items {
+  id           BigInt              @id @default(autoincrement())
+  invoiceId    BigInt
+  parentItemId BigInt?
+  productId    BigInt?
+  productCode  String?             @db.VarChar(80)
+  productName  String              @default("") @db.VarChar(255)
+  quantity     Decimal             @default(0.0000) @db.Decimal(18, 4)
+  price        Decimal             @default(0.00) @db.Decimal(18, 2)
+  discount     Decimal             @default(0.00) @db.Decimal(18, 2)
+  total        Decimal             @default(0.00) @db.Decimal(18, 2)
+  unitName     String?             @db.VarChar(50)
+  isCombo      Boolean             @default(false)
+  comboItems   String?             @db.LongText
+  note         String?             @db.VarChar(500)
+  sortOrder    Int                 @default(0)
+  createdAt    DateTime            @default(now())
+  invoice      kv_invoices         @relation(fields: [invoiceId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "kv_invoice_item_invoice_fk")
+  parent       kv_invoice_items?   @relation("kv_combo_parent", fields: [parentItemId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "kv_invoice_item_parent_fk")
+  children     kv_invoice_items[]  @relation("kv_combo_parent")
+
+  @@index([invoiceId], map: "kv_invoice_item_invoice_idx")
+  @@index([productId], map: "kv_invoice_item_product_idx")
+  @@index([parentItemId], map: "kv_invoice_item_parent_idx")
+}
+
+model kv_invoice_payments {
+  id            BigInt      @id @default(autoincrement())
+  invoiceId     BigInt
+  paymentMethod String?     @db.VarChar(50)
+  methodName    String?     @db.VarChar(100)
+  amount        Decimal     @default(0.00) @db.Decimal(18, 2)
+  paidDate      DateTime?
+  rawPayload    String?     @db.LongText
+  createdAt     DateTime    @default(now())
+  invoice       kv_invoices @relation(fields: [invoiceId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "kv_invoice_payment_invoice_fk")
+
+  @@index([invoiceId], map: "kv_invoice_payment_invoice_idx")
+  @@index([paymentMethod], map: "kv_invoice_payment_method_idx")
+}
+
+model kv_sync_state {
+  id            Int       @id @default(autoincrement())
+  syncKey       String    @unique(map: "kv_sync_state_key") @db.VarChar(50)
+  lastSyncTime  DateTime?
+  lastRunAt     DateTime?
+  lastStatus    String    @default("IDLE") @db.VarChar(20)
+  lastMessage   String?   @db.VarChar(500)
+  invoiceCount  Int       @default(0)
+  updatedAt     DateTime  @default(now()) @updatedAt
+}

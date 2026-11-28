@@ -72,6 +72,7 @@ export const getModuleAccess = (
 		costing: adminLevel && has("costing.view"),
 		assembly: has("assembly.view"),
 		technical: adminLevel && has("technical.view"),
+		kiotviet: adminLevel && has("kiotviet.view"),
 		reports: has("report.view"),
 		users: has("iam.manage"),
 		roles: has("iam.manage"),

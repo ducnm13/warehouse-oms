@@ -21,6 +21,7 @@ import { iamRouter } from "./modules/iam/iam.routes";
 import { auditRouter } from "./modules/audit/audit.routes";
 import { technicalIncidentRouter } from "./modules/technical-incidents/technical-incident.routes";
 import { costingRouter } from "./modules/costing/costing.routes";
+import { kiotvietRouter } from "./modules/kiotviet/kiotviet.routes";
 import { chatRouter } from "./modules/chat/chat.routes";
 import { devtoolsRouter } from "./modules/devtools/devtools.routes";
 import { documentCodePrefixes, nextDocumentCode } from "./common/document-code";
@@ -55,6 +56,7 @@ v1Router.use("/iam", iamRouter);
 v1Router.use("/audit-logs", auditRouter);
 v1Router.use("/technical-incidents", technicalIncidentRouter);
 v1Router.use("/costing", costingRouter);
+v1Router.use("/kiotviet", kiotvietRouter);
 v1Router.use("/chat", chatRouter);
 v1Router.use("/devtools", devtoolsRouter);
 v1Router.get("/next-code/:scope", authenticateV1, asyncHandler(async (req: any, res: any) => {
