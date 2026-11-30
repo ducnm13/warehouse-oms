@@ -1847,40 +1847,48 @@ model product_cost_sheet_lines {
 }
 
 model kv_branches {
-  id        Int      @id
-  name      String   @db.VarChar(255)
-  address   String?  @db.VarChar(500)
-  phone     String?  @db.VarChar(50)
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @default(now()) @updatedAt
+  id        Int       @id
+  code      String?   @db.VarChar(50)
+  name      String    @db.VarChar(255)
+  address   String?   @db.VarChar(500)
+  phone     String?   @db.VarChar(50)
+  isActive  Boolean   @default(true)
+  rawData   Json?
+  isDeleted Boolean   @default(false)
+  syncedAt  DateTime  @default(now())
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @default(now()) @updatedAt
+
+  @@index([isDeleted], map: "kv_branch_deleted_idx")
 }
 
 model kv_invoices {
-  id               BigInt               @id
-  code             String               @default("") @db.VarChar(80)
+  id               BigInt                @id
+  code             String                @default("") @db.VarChar(80)
   branchId         Int?
-  branchName       String?              @db.VarChar(255)
+  branchName       String?               @db.VarChar(255)
   purchaseDate     DateTime
   createdDate      DateTime?
-  status           Int                  @default(1)
-  statusValue      String?              @db.VarChar(80)
+  status           Int                   @default(1)
+  statusValue      String?               @db.VarChar(80)
   customerId       Int?
-  customerName     String?              @db.VarChar(255)
-  customerPhone    String?              @db.VarChar(50)
-  total            Decimal              @default(0.00) @db.Decimal(18, 2)
-  subTotal         Decimal              @default(0.00) @db.Decimal(18, 2)
-  discount         Decimal              @default(0.00) @db.Decimal(18, 2)
-  totalPayment     Decimal              @default(0.00) @db.Decimal(18, 2)
-  paidAmount       Decimal              @default(0.00) @db.Decimal(18, 2)
-  debtAmount       Decimal              @default(0.00) @db.Decimal(18, 2)
-  saleChannel      String?              @db.VarChar(100)
-  note             String?              @db.Text
+  customerName     String?               @db.VarChar(255)
+  customerPhone    String?               @db.VarChar(50)
+  total            Decimal               @default(0.00) @db.Decimal(18, 2)
+  subTotal         Decimal               @default(0.00) @db.Decimal(18, 2)
+  discount         Decimal               @default(0.00) @db.Decimal(18, 2)
+  totalPayment     Decimal               @default(0.00) @db.Decimal(18, 2)
+  paidAmount       Decimal               @default(0.00) @db.Decimal(18, 2)
+  debtAmount       Decimal               @default(0.00) @db.Decimal(18, 2)
+  saleChannel      String?               @db.VarChar(100)
+  note             String?               @db.Text
   lastModifiedDate DateTime?
-  rawPayload       String?              @db.LongText
-  syncedAt         DateTime             @default(now())
-  createdAt        DateTime             @default(now())
-  updatedAt        DateTime             @default(now()) @updatedAt
+  orderId          BigInt?
+  rawData          Json?
+  isDeleted        Boolean               @default(false)
+  syncedAt         DateTime              @default(now())
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @default(now()) @updatedAt
   items            kv_invoice_items[]
   payments         kv_invoice_payments[]
 
@@ -1889,32 +1897,38 @@ model kv_invoices {
   @@index([purchaseDate, status], map: "kv_invoice_date_status_idx")
   @@index([status], map: "kv_invoice_status_idx")
   @@index([lastModifiedDate], map: "kv_invoice_modified_idx")
+  @@index([isDeleted], map: "kv_invoice_deleted_idx")
+  @@index([orderId], map: "kv_invoice_order_idx")
 }
 
 model kv_invoice_items {
-  id           BigInt              @id @default(autoincrement())
+  id           BigInt             @id @default(autoincrement())
   invoiceId    BigInt
   parentItemId BigInt?
   productId    BigInt?
-  productCode  String?             @db.VarChar(80)
-  productName  String              @default("") @db.VarChar(255)
-  quantity     Decimal             @default(0.0000) @db.Decimal(18, 4)
-  price        Decimal             @default(0.00) @db.Decimal(18, 2)
-  discount     Decimal             @default(0.00) @db.Decimal(18, 2)
-  total        Decimal             @default(0.00) @db.Decimal(18, 2)
-  unitName     String?             @db.VarChar(50)
-  isCombo      Boolean             @default(false)
-  comboItems   String?             @db.LongText
-  note         String?             @db.VarChar(500)
-  sortOrder    Int                 @default(0)
-  createdAt    DateTime            @default(now())
-  invoice      kv_invoices         @relation(fields: [invoiceId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "kv_invoice_item_invoice_fk")
-  parent       kv_invoice_items?   @relation("kv_combo_parent", fields: [parentItemId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "kv_invoice_item_parent_fk")
-  children     kv_invoice_items[]  @relation("kv_combo_parent")
+  productCode  String?            @db.VarChar(80)
+  productName  String             @default("") @db.VarChar(255)
+  quantity     Decimal            @default(0.0000) @db.Decimal(18, 4)
+  price        Decimal            @default(0.00) @db.Decimal(18, 2)
+  discount     Decimal            @default(0.00) @db.Decimal(18, 2)
+  total        Decimal            @default(0.00) @db.Decimal(18, 2)
+  unitName     String?            @db.VarChar(50)
+  isCombo      Boolean            @default(false)
+  comboItems   String?            @db.LongText
+  note         String?            @db.VarChar(500)
+  sortOrder    Int                @default(0)
+  rawData      Json?
+  isDeleted    Boolean            @default(false)
+  syncedAt     DateTime           @default(now())
+  createdAt    DateTime           @default(now())
+  invoice      kv_invoices        @relation(fields: [invoiceId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "kv_invoice_item_invoice_fk")
+  parent       kv_invoice_items?  @relation("kv_combo_parent", fields: [parentItemId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "kv_invoice_item_parent_fk")
+  children     kv_invoice_items[] @relation("kv_combo_parent")
 
   @@index([invoiceId], map: "kv_invoice_item_invoice_idx")
   @@index([productId], map: "kv_invoice_item_product_idx")
   @@index([parentItemId], map: "kv_invoice_item_parent_idx")
+  @@index([isDeleted], map: "kv_invoice_item_deleted_idx")
 }
 
 model kv_invoice_payments {
@@ -1924,12 +1938,566 @@ model kv_invoice_payments {
   methodName    String?     @db.VarChar(100)
   amount        Decimal     @default(0.00) @db.Decimal(18, 2)
   paidDate      DateTime?
-  rawPayload    String?     @db.LongText
+  rawData       Json?
+  isDeleted     Boolean     @default(false)
+  syncedAt      DateTime    @default(now())
   createdAt     DateTime    @default(now())
   invoice       kv_invoices @relation(fields: [invoiceId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "kv_invoice_payment_invoice_fk")
 
   @@index([invoiceId], map: "kv_invoice_payment_invoice_idx")
   @@index([paymentMethod], map: "kv_invoice_payment_method_idx")
+  @@index([isDeleted], map: "kv_invoice_payment_deleted_idx")
+}
+
+model kv_users {
+  id        BigInt   @id
+  code      String?  @db.VarChar(50)
+  username  String?  @db.VarChar(100)
+  fullName  String?  @db.VarChar(255)
+  phone     String?  @db.VarChar(50)
+  email     String?  @db.VarChar(150)
+  branchId  Int?
+  isActive  Boolean  @default(true)
+  rawData   Json?
+  isDeleted Boolean  @default(false)
+  syncedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([username], map: "kv_user_username_idx")
+  @@index([branchId], map: "kv_user_branch_idx")
+  @@index([isDeleted], map: "kv_user_deleted_idx")
+}
+
+model kv_bank_accounts {
+  id            BigInt   @id
+  accountNumber String?  @db.VarChar(80)
+  accountName   String?  @db.VarChar(255)
+  bankName      String?  @db.VarChar(255)
+  branchId      Int?
+  isActive      Boolean  @default(true)
+  rawData       Json?
+  isDeleted     Boolean  @default(false)
+  syncedAt      DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
+
+  @@index([branchId], map: "kv_bank_account_branch_idx")
+  @@index([isDeleted], map: "kv_bank_account_deleted_idx")
+}
+
+model kv_sale_channels {
+  id        BigInt   @id
+  code      String?  @db.VarChar(50)
+  name      String   @default("") @db.VarChar(255)
+  isActive  Boolean  @default(true)
+  rawData   Json?
+  isDeleted Boolean  @default(false)
+  syncedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([code], map: "kv_sale_channel_code_idx")
+  @@index([isDeleted], map: "kv_sale_channel_deleted_idx")
+}
+
+model kv_locations {
+  id        BigInt   @id
+  name      String   @default("") @db.VarChar(255)
+  branchId  Int?
+  rawData   Json?
+  isDeleted Boolean  @default(false)
+  syncedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([branchId], map: "kv_location_branch_idx")
+  @@index([isDeleted], map: "kv_location_deleted_idx")
+}
+
+model kv_settings {
+  id        Int      @id @default(autoincrement())
+  branchId  Int?
+  rawData   Json?
+  isDeleted Boolean  @default(false)
+  syncedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([branchId], map: "kv_setting_branch_idx")
+  @@index([isDeleted], map: "kv_setting_deleted_idx")
+}
+
+model kv_trademarks {
+  id        BigInt   @id
+  name      String   @default("") @db.VarChar(255)
+  rawData   Json?
+  isDeleted Boolean  @default(false)
+  syncedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([isDeleted], map: "kv_trademark_deleted_idx")
+}
+
+model kv_categories {
+  id        BigInt   @id
+  parentId  BigInt?
+  code      String?  @db.VarChar(80)
+  name      String   @default("") @db.VarChar(255)
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  rawData   Json?
+  isDeleted Boolean  @default(false)
+  syncedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([parentId], map: "kv_category_parent_idx")
+  @@index([isDeleted], map: "kv_category_deleted_idx")
+}
+
+model kv_products {
+  id          BigInt   @id
+  code        String?  @db.VarChar(80)
+  name        String   @default("") @db.VarChar(255)
+  categoryId  BigInt?
+  unitName    String?  @db.VarChar(50)
+  price       Decimal  @default(0.00) @db.Decimal(18, 2)
+  cost        Decimal  @default(0.00) @db.Decimal(18, 2)
+  productType String?  @db.VarChar(50)
+  isCombo     Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  attributes  Json?
+  rawData     Json?
+  isDeleted   Boolean  @default(false)
+  syncedAt    DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@index([code], map: "kv_product_code_idx")
+  @@index([categoryId], map: "kv_product_category_idx")
+  @@index([isDeleted], map: "kv_product_deleted_idx")
+}
+
+model kv_product_attributes {
+  id        BigInt   @id
+  code      String?  @db.VarChar(80)
+  name      String   @default("") @db.VarChar(255)
+  dataType  String?  @db.VarChar(50)
+  rawData   Json?
+  isDeleted Boolean  @default(false)
+  syncedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([isDeleted], map: "kv_product_attribute_deleted_idx")
+}
+
+model kv_product_inventories {
+  id        BigInt   @id @default(autoincrement())
+  productId BigInt
+  branchId  Int
+  onHand    Decimal  @default(0.0000) @db.Decimal(18, 4)
+  reserved  Decimal  @default(0.0000) @db.Decimal(18, 4)
+  available Decimal  @default(0.0000) @db.Decimal(18, 4)
+  rawData   Json?
+  isDeleted Boolean  @default(false)
+  syncedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@unique([productId, branchId], map: "kv_product_inventory_unique")
+  @@index([branchId], map: "kv_product_inventory_branch_idx")
+  @@index([isDeleted], map: "kv_product_inventory_deleted_idx")
+}
+
+model kv_pricebooks {
+  id        BigInt   @id
+  code      String?  @db.VarChar(80)
+  name      String   @default("") @db.VarChar(255)
+  branchId  Int?
+  isActive  Boolean  @default(true)
+  rawData   Json?
+  isDeleted Boolean  @default(false)
+  syncedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([branchId], map: "kv_pricebook_branch_idx")
+  @@index([isDeleted], map: "kv_pricebook_deleted_idx")
+}
+
+model kv_pricebook_details {
+  id          BigInt   @id
+  pricebookId BigInt
+  productId   BigInt
+  price       Decimal  @default(0.00) @db.Decimal(18, 2)
+  rawData     Json?
+  isDeleted   Boolean  @default(false)
+  syncedAt    DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@index([pricebookId], map: "kv_pricebook_detail_book_idx")
+  @@index([productId], map: "kv_pricebook_detail_product_idx")
+  @@index([isDeleted], map: "kv_pricebook_detail_deleted_idx")
+}
+
+model kv_customers {
+  id           BigInt   @id
+  code         String?  @db.VarChar(80)
+  name         String   @default("") @db.VarChar(255)
+  phone        String?  @db.VarChar(50)
+  email        String?  @db.VarChar(150)
+  address      String?  @db.VarChar(500)
+  groupId      BigInt?
+  branchId     Int?
+  debt         Decimal  @default(0.00) @db.Decimal(18, 2)
+  totalRevenue Decimal  @default(0.00) @db.Decimal(18, 2)
+  isActive     Boolean  @default(true)
+  rawData      Json?
+  isDeleted    Boolean  @default(false)
+  syncedAt     DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
+
+  @@index([code], map: "kv_customer_code_idx")
+  @@index([phone], map: "kv_customer_phone_idx")
+  @@index([groupId], map: "kv_customer_group_idx")
+  @@index([branchId], map: "kv_customer_branch_idx")
+  @@index([isDeleted], map: "kv_customer_deleted_idx")
+}
+
+model kv_customer_groups {
+  id          BigInt   @id
+  name        String   @default("") @db.VarChar(255)
+  description String?  @db.VarChar(500)
+  rawData     Json?
+  isDeleted   Boolean  @default(false)
+  syncedAt    DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@index([isDeleted], map: "kv_customer_group_deleted_idx")
+}
+
+model kv_suppliers {
+  id        BigInt   @id
+  code      String?  @db.VarChar(80)
+  name      String   @default("") @db.VarChar(255)
+  phone     String?  @db.VarChar(50)
+  email     String?  @db.VarChar(150)
+  address   String?  @db.VarChar(500)
+  debt      Decimal  @default(0.00) @db.Decimal(18, 2)
+  rawData   Json?
+  isDeleted Boolean  @default(false)
+  syncedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([code], map: "kv_supplier_code_idx")
+  @@index([isDeleted], map: "kv_supplier_deleted_idx")
+}
+
+model kv_orders {
+  id               BigInt   @id
+  code             String   @default("") @db.VarChar(80)
+  branchId         Int?
+  purchaseDate     DateTime?
+  status           Int      @default(1)
+  statusValue      String?  @db.VarChar(80)
+  customerId       BigInt?
+  customerName     String?  @db.VarChar(255)
+  total            Decimal  @default(0.00) @db.Decimal(18, 2)
+  discount         Decimal  @default(0.00) @db.Decimal(18, 2)
+  note             String?  @db.Text
+  lastModifiedDate DateTime?
+  rawData          Json?
+  isDeleted        Boolean  @default(false)
+  syncedAt         DateTime @default(now())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @default(now()) @updatedAt
+
+  @@index([branchId, purchaseDate], map: "kv_order_branch_date_idx")
+  @@index([status], map: "kv_order_status_idx")
+  @@index([lastModifiedDate], map: "kv_order_modified_idx")
+  @@index([isDeleted], map: "kv_order_deleted_idx")
+}
+
+model kv_order_items {
+  id          BigInt   @id @default(autoincrement())
+  orderId     BigInt
+  productId   BigInt?
+  productCode String?  @db.VarChar(80)
+  productName String   @default("") @db.VarChar(255)
+  unitName    String?  @db.VarChar(50)
+  quantity    Decimal  @default(0.0000) @db.Decimal(18, 4)
+  price       Decimal  @default(0.00) @db.Decimal(18, 2)
+  discount    Decimal  @default(0.00) @db.Decimal(18, 2)
+  total       Decimal  @default(0.00) @db.Decimal(18, 2)
+  sortOrder   Int      @default(0)
+  rawData     Json?
+  isDeleted   Boolean  @default(false)
+  syncedAt    DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  @@index([orderId], map: "kv_order_item_order_idx")
+  @@index([productId], map: "kv_order_item_product_idx")
+  @@index([isDeleted], map: "kv_order_item_deleted_idx")
+}
+
+model kv_returns {
+  id               BigInt   @id
+  code             String   @default("") @db.VarChar(80)
+  branchId         Int?
+  invoiceId        BigInt?
+  customerId       BigInt?
+  customerName     String?  @db.VarChar(255)
+  returnDate       DateTime?
+  status           Int      @default(1)
+  statusValue      String?  @db.VarChar(80)
+  total            Decimal  @default(0.00) @db.Decimal(18, 2)
+  note             String?  @db.Text
+  lastModifiedDate DateTime?
+  rawData          Json?
+  isDeleted        Boolean  @default(false)
+  syncedAt         DateTime @default(now())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @default(now()) @updatedAt
+
+  @@index([branchId, returnDate], map: "kv_return_branch_date_idx")
+  @@index([invoiceId], map: "kv_return_invoice_idx")
+  @@index([lastModifiedDate], map: "kv_return_modified_idx")
+  @@index([isDeleted], map: "kv_return_deleted_idx")
+}
+
+model kv_purchase_orders {
+  id               BigInt   @id
+  code             String   @default("") @db.VarChar(80)
+  branchId         Int?
+  supplierId       BigInt?
+  supplierName     String?  @db.VarChar(255)
+  orderDate        DateTime?
+  status           Int      @default(1)
+  statusValue      String?  @db.VarChar(80)
+  total            Decimal  @default(0.00) @db.Decimal(18, 2)
+  note             String?  @db.Text
+  lastModifiedDate DateTime?
+  rawData          Json?
+  isDeleted        Boolean  @default(false)
+  syncedAt         DateTime @default(now())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @default(now()) @updatedAt
+
+  @@index([branchId, orderDate], map: "kv_purchase_order_branch_date_idx")
+  @@index([supplierId], map: "kv_purchase_order_supplier_idx")
+  @@index([status], map: "kv_purchase_order_status_idx")
+  @@index([lastModifiedDate], map: "kv_purchase_order_modified_idx")
+  @@index([isDeleted], map: "kv_purchase_order_deleted_idx")
+}
+
+model kv_purchase_order_items {
+  id              BigInt   @id @default(autoincrement())
+  purchaseOrderId BigInt
+  productId       BigInt?
+  productCode     String?  @db.VarChar(80)
+  productName     String   @default("") @db.VarChar(255)
+  unitName        String?  @db.VarChar(50)
+  quantity        Decimal  @default(0.0000) @db.Decimal(18, 4)
+  price           Decimal  @default(0.00) @db.Decimal(18, 2)
+  discount        Decimal  @default(0.00) @db.Decimal(18, 2)
+  total           Decimal  @default(0.00) @db.Decimal(18, 2)
+  sortOrder       Int      @default(0)
+  rawData         Json?
+  isDeleted       Boolean  @default(false)
+  syncedAt        DateTime @default(now())
+  createdAt       DateTime @default(now())
+
+  @@index([purchaseOrderId], map: "kv_purchase_order_item_order_idx")
+  @@index([productId], map: "kv_purchase_order_item_product_idx")
+  @@index([isDeleted], map: "kv_purchase_order_item_deleted_idx")
+}
+
+model kv_transfers {
+  id               BigInt   @id
+  code             String   @default("") @db.VarChar(80)
+  fromBranchId     Int?
+  toBranchId       Int?
+  transferDate     DateTime?
+  status           Int      @default(1)
+  statusValue      String?  @db.VarChar(80)
+  total            Decimal  @default(0.00) @db.Decimal(18, 2)
+  note             String?  @db.Text
+  lastModifiedDate DateTime?
+  rawData          Json?
+  isDeleted        Boolean  @default(false)
+  syncedAt         DateTime @default(now())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @default(now()) @updatedAt
+
+  @@index([fromBranchId], map: "kv_transfer_from_branch_idx")
+  @@index([toBranchId], map: "kv_transfer_to_branch_idx")
+  @@index([transferDate], map: "kv_transfer_date_idx")
+  @@index([isDeleted], map: "kv_transfer_deleted_idx")
+}
+
+model kv_transfer_items {
+  id          BigInt   @id @default(autoincrement())
+  transferId  BigInt
+  productId   BigInt?
+  productCode String?  @db.VarChar(80)
+  productName String   @default("") @db.VarChar(255)
+  unitName    String?  @db.VarChar(50)
+  quantity    Decimal  @default(0.0000) @db.Decimal(18, 4)
+  price       Decimal  @default(0.00) @db.Decimal(18, 2)
+  total       Decimal  @default(0.00) @db.Decimal(18, 2)
+  sortOrder   Int      @default(0)
+  rawData     Json?
+  isDeleted   Boolean  @default(false)
+  syncedAt    DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  @@index([transferId], map: "kv_transfer_item_transfer_idx")
+  @@index([productId], map: "kv_transfer_item_product_idx")
+  @@index([isDeleted], map: "kv_transfer_item_deleted_idx")
+}
+
+model kv_surcharges {
+  id        BigInt   @id
+  name      String   @default("") @db.VarChar(255)
+  value     Decimal  @default(0.00) @db.Decimal(18, 2)
+  isActive  Boolean  @default(true)
+  rawData   Json?
+  isDeleted Boolean  @default(false)
+  syncedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([isDeleted], map: "kv_surcharge_deleted_idx")
+}
+
+model kv_cashflows {
+  id               BigInt   @id
+  code             String   @default("") @db.VarChar(80)
+  branchId         Int?
+  type             String?  @db.VarChar(20)
+  method           String?  @db.VarChar(50)
+  amount           Decimal  @default(0.00) @db.Decimal(18, 2)
+  partnerName      String?  @db.VarChar(255)
+  invoiceId        BigInt?
+  cashflowDate     DateTime?
+  note             String?  @db.Text
+  lastModifiedDate DateTime?
+  rawData          Json?
+  isDeleted        Boolean  @default(false)
+  syncedAt         DateTime @default(now())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @default(now()) @updatedAt
+
+  @@index([branchId, cashflowDate], map: "kv_cashflow_branch_date_idx")
+  @@index([type], map: "kv_cashflow_type_idx")
+  @@index([invoiceId], map: "kv_cashflow_invoice_idx")
+  @@index([lastModifiedDate], map: "kv_cashflow_modified_idx")
+  @@index([isDeleted], map: "kv_cashflow_deleted_idx")
+}
+
+model kv_coupons {
+  id          BigInt   @id
+  code        String?  @db.VarChar(80)
+  name        String   @default("") @db.VarChar(255)
+  value       Decimal  @default(0.00) @db.Decimal(18, 2)
+  status      Int?
+  statusValue String?  @db.VarChar(80)
+  rawData     Json?
+  isDeleted   Boolean  @default(false)
+  syncedAt    DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@index([code], map: "kv_coupon_code_idx")
+  @@index([status], map: "kv_coupon_status_idx")
+  @@index([isDeleted], map: "kv_coupon_deleted_idx")
+}
+
+model kv_vouchers {
+  id          BigInt   @id
+  code        String?  @db.VarChar(80)
+  name        String   @default("") @db.VarChar(255)
+  campaignId  BigInt?
+  branchId    Int?
+  value       Decimal  @default(0.00) @db.Decimal(18, 2)
+  status      Int?
+  statusValue String?  @db.VarChar(80)
+  issuedAt    DateTime?
+  expiredAt   DateTime?
+  rawData     Json?
+  isDeleted   Boolean  @default(false)
+  syncedAt    DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@index([code], map: "kv_voucher_code_idx")
+  @@index([campaignId], map: "kv_voucher_campaign_idx")
+  @@index([branchId], map: "kv_voucher_branch_idx")
+  @@index([status], map: "kv_voucher_status_idx")
+  @@index([isDeleted], map: "kv_voucher_deleted_idx")
+}
+
+model kv_qr_transactions {
+  id            String   @id @db.VarChar(100)
+  invoiceId     BigInt?
+  orderId       BigInt?
+  branchId      Int?
+  bankAccountId BigInt?
+  amount        Decimal  @default(0.00) @db.Decimal(18, 2)
+  status        String?  @db.VarChar(30)
+  statusValue   String?  @db.VarChar(80)
+  qrContent     String?  @db.LongText
+  paidAt        DateTime?
+  rawData       Json?
+  isDeleted     Boolean  @default(false)
+  syncedAt      DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
+
+  @@index([invoiceId], map: "kv_qr_invoice_idx")
+  @@index([orderId], map: "kv_qr_order_idx")
+  @@index([branchId], map: "kv_qr_branch_idx")
+  @@index([status], map: "kv_qr_status_idx")
+  @@index([isDeleted], map: "kv_qr_deleted_idx")
+}
+
+model kv_sync_cursors {
+  syncKey          String    @id @db.VarChar(80)
+  resource         String    @db.VarChar(50)
+  lastModifiedFrom DateTime?
+  lastRunAt        DateTime?
+  lastStatus       String    @default("IDLE") @db.VarChar(20)
+  lastMessage      String?   @db.VarChar(500)
+  extra            Json?
+  updatedAt        DateTime  @default(now()) @updatedAt
+
+  @@index([resource], map: "kv_sync_cursor_resource_idx")
+}
+
+model kv_sync_logs {
+  id          BigInt    @id @default(autoincrement())
+  syncKey     String    @db.VarChar(80)
+  resource    String    @db.VarChar(50)
+  status      String    @default("RUNNING") @db.VarChar(20)
+  message     String?   @db.VarChar(500)
+  fetched     Int       @default(0)
+  processed   Int       @default(0)
+  failed      Int       @default(0)
+  durationMs  Int       @default(0)
+  errorDetail String?   @db.LongText
+  startedAt   DateTime  @default(now())
+  finishedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([syncKey, startedAt], map: "kv_sync_log_key_time_idx")
+  @@index([status], map: "kv_sync_log_status_idx")
 }
 
 model kv_sync_state {

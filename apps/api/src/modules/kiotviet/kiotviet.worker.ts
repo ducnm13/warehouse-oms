@@ -1,35 +1,86 @@
+import { prisma } from "@challenge/database";
 import { isKiotVietConfigured, kiotvietConfig } from "./kiotviet.client";
-import { runInvoiceSync } from "./kiotviet.service";
+import { runMarketingSync, runMasterSync, runTransactionSync } from "./kiotviet.sync";
 
-let intervalTimer: NodeJS.Timeout | null = null;
+let transactionTimer: NodeJS.Timeout | null = null;
+let masterTimer: NodeJS.Timeout | null = null;
 let initialTimer: NodeJS.Timeout | null = null;
-let running = false;
+let transactionRunning = false;
+let masterRunning = false;
 
-async function tick() {
-  if (running) return;
-  running = true;
+function summarize(results: { processed: number; failed: number }[]) {
+  return results.reduce(
+    (accumulator, item) => ({
+      processed: accumulator.processed + item.processed,
+      failed: accumulator.failed + item.failed,
+    }),
+    { processed: 0, failed: 0 },
+  );
+}
+
+async function runTransactions() {
+  if (transactionRunning) return;
+  transactionRunning = true;
   try {
-    const result = await runInvoiceSync({ branchIds: [] });
-    if (result.processed > 0 || result.failed > 0) {
-      console.log(
-        `[kiotviet-sync] fetched=${result.fetched} processed=${result.processed} failed=${result.failed}`,
-      );
+    const results = await runTransactionSync({ branchIds: [] });
+    const totals = summarize(results);
+    if (totals.processed > 0 || totals.failed > 0) {
+      console.log(`[kiotviet-sync] transaction processed=${totals.processed} failed=${totals.failed}`);
     }
   } catch (error: any) {
-    // Bỏ qua im lặng khi người dùng đang chạy "Đồng bộ ngay".
-    if (error?.code === "KIOTVIET_SYNC_IN_PROGRESS") return;
-    console.error("[kiotviet-sync] error:", error?.message || error);
+    console.error("[kiotviet-sync] transaction error:", error?.message || error);
   } finally {
-    running = false;
+    transactionRunning = false;
+  }
+}
+
+async function runMaster() {
+  if (masterRunning) return;
+  masterRunning = true;
+  try {
+    const results = [...(await runMasterSync({ branchIds: [] })), ...(await runMarketingSync({ branchIds: [] }))];
+    const totals = summarize(results);
+    if (totals.processed > 0 || totals.failed > 0) {
+      console.log(`[kiotviet-sync] master processed=${totals.processed} failed=${totals.failed}`);
+    }
+  } catch (error: any) {
+    console.error("[kiotviet-sync] master error:", error?.message || error);
+  } finally {
+    masterRunning = false;
   }
 }
 
 /**
- * Worker polling mỗi 30 giây (mặc định), gọi /invoices với lastModifiedFrom
- * của lần đồng bộ trước. Tắt bằng KIOTVIET_SYNC_ENABLED=false.
+ * Đánh dấu các log RUNNING còn sót lại sau khi server khởi động lại.
+ * Không có tiến trình đồng bộ nào sống sót qua restart, nên mọi log RUNNING
+ * tại thời điểm khởi động đều là log bị bỏ dở.
+ */
+async function cleanupStaleLogs() {
+  try {
+    const result = await prisma.kv_sync_logs.updateMany({
+      where: { status: "RUNNING" },
+      data: {
+        status: "ERROR",
+        message: "Bị gián đoạn (server khởi động lại)",
+        finishedAt: new Date(),
+      },
+    });
+    if (result.count > 0) {
+      console.log(`[kiotviet-sync] đánh dấu ${result.count} log RUNNING bị bỏ dở`);
+    }
+  } catch (error: any) {
+    console.warn("[kiotviet-sync] cleanup stale logs failed:", error?.message || error);
+  }
+}
+
+/**
+ * Đồng bộ kép dự phòng cho webhook:
+ * - Giao dịch (hóa đơn, đặt hàng, sổ quỹ, kho...) mỗi 30 giây.
+ * - Danh mục nền tảng & khuyến mãi mỗi 15 phút.
+ * Tắt bằng KIOTVIET_SYNC_ENABLED=false.
  */
 export function startKiotVietSyncWorker() {
-  if (intervalTimer || initialTimer) return;
+  if (transactionTimer || masterTimer || initialTimer) return;
   const config = kiotvietConfig();
   if (!config.enabled) {
     console.log("[kiotviet-sync] disabled by KIOTVIET_SYNC_ENABLED=false");
@@ -39,18 +90,28 @@ export function startKiotVietSyncWorker() {
     console.log("[kiotviet-sync] skipped: chưa cấu hình thông tin KiotViet");
     return;
   }
-  const intervalMs = config.intervalSeconds * 1000;
-  console.log(`[kiotviet-sync] worker started, every ${config.intervalSeconds}s`);
+
+  const transactionMs = config.transactionSyncSeconds * 1000;
+  const masterMs = config.masterSyncMinutes * 60_000;
+  void cleanupStaleLogs();
+  console.log(
+    `[kiotviet-sync] worker started: transaction ${config.transactionSyncSeconds}s, master ${config.masterSyncMinutes}min`,
+  );
+
   initialTimer = setTimeout(() => {
     initialTimer = null;
-    void tick();
-    intervalTimer = setInterval(() => void tick(), intervalMs);
-  }, Math.min(10_000, intervalMs));
+    void runMaster();
+    void runTransactions();
+    masterTimer = setInterval(() => void runMaster(), masterMs);
+    transactionTimer = setInterval(() => void runTransactions(), transactionMs);
+  }, Math.min(10_000, transactionMs));
 }
 
 export function stopKiotVietSyncWorker() {
   if (initialTimer) clearTimeout(initialTimer);
-  if (intervalTimer) clearInterval(intervalTimer);
+  if (transactionTimer) clearInterval(transactionTimer);
+  if (masterTimer) clearInterval(masterTimer);
   initialTimer = null;
-  intervalTimer = null;
+  transactionTimer = null;
+  masterTimer = null;
 }

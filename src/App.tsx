@@ -18,7 +18,7 @@ import ChatWidget from './components/ChatWidget';
 import { ConfirmProvider } from './components/ui/confirm';
 import Customers from './pages/Customers';
 import OnlineOrders from './pages/OnlineOrders';
-import KiotVietDashboard from './pages/KiotVietDashboard';
+import KiotVietWorkspace from './pages/KiotVietWorkspace';
 import AuditLogs from './pages/AuditLogs';
 import DevTools from './pages/DevTools';
 import SalesOrders from './pages/SalesOrders';
@@ -199,7 +199,7 @@ const AppRoutes = () => {
           <Route path="/sales-returns" element={<SalesReturns />} />
           <Route path="/customers" element={<Customers initialTab="customers" />} />
           <Route path="/online-orders" element={<OnlineOrders />} />
-          <Route path="/kiotviet" element={<KiotVietDashboard />} />
+          <Route path="/kiotviet" element={<KiotVietWorkspace />} />
           <Route path="/customer-groups" element={<Customers initialTab="groups" />} />
           <Route path="/debt" element={<Debt />} />
           <Route path="/warehouse-transfers" element={<WarehouseTransfers />} />

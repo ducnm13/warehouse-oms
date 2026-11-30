@@ -42,12 +42,52 @@ export const kiotvietSyncSchema = z
       .max(100)
       .optional()
       .default([]),
+    /** Bỏ qua cursor, tải lại toàn bộ lịch sử của phân hệ. */
+    full: z.boolean().optional().default(false),
   })
   .refine(value => !value.fromDate || !value.toDate || value.fromDate <= value.toDate, {
     path: ["toDate"],
     message: "Ngày kết thúc phải từ ngày bắt đầu trở đi",
   });
 export type KiotVietSyncInput = z.infer<typeof kiotvietSyncSchema>;
+
+const optionalStatus = z.preprocess(
+  value => (value === "" || value === null || value === undefined ? undefined : value),
+  z.union([z.coerce.number(), z.string().trim().max(50)]).optional(),
+);
+
+const optionalText = (max: number) =>
+  z.preprocess(
+    value => (value === "" || value === null || value === undefined ? undefined : value),
+    z.string().trim().max(max).optional(),
+  );
+
+const optionalFlag = z.preprocess(
+  value => value === "true" || value === true || value === "1" || value === 1,
+  z.boolean().default(false),
+);
+
+/** Bộ lọc đa chiều cho API danh sách phân hệ KiotViet. */
+export const kiotvietListQuerySchema = z.object({
+  branchId: optionalId,
+  fromDate: optionalDate,
+  toDate: optionalDate,
+  status: optionalStatus,
+  q: optionalText(200),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(50),
+  sortBy: optionalText(60),
+  sortDir: z.preprocess(
+    value => (value === "" || value === null || value === undefined ? undefined : value),
+    z.enum(["asc", "desc"]).optional(),
+  ),
+  includeDeleted: optionalFlag,
+});
+export type KiotVietListQuery = z.infer<typeof kiotvietListQuerySchema>;
+
+/** Payload thao tác 2 chiều (tạo/cập nhật/xóa, sinh QR, phát hành voucher...). */
+export const kiotvietWritePayloadSchema = z.record(z.string(), z.unknown());
+export type KiotVietWritePayload = z.infer<typeof kiotvietWritePayloadSchema>;
 
 export const kiotvietDashboardQuerySchema = z
   .object({

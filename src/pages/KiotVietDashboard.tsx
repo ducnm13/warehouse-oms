@@ -141,12 +141,16 @@ type DashboardData = {
 };
 
 type SyncResult = {
-	fromDate: string;
-	toDate: string;
-	fetched: number;
-	processed: number;
-	failed: number;
-	branchCount: number;
+	results: Array<{
+		resource: string;
+		label: string;
+		fetched: number;
+		processed: number;
+		failed: number;
+		skipped?: boolean;
+		error?: string;
+	}>;
+	totals: { fetched: number; processed: number; failed: number };
 };
 
 type StatusInfo = {
@@ -296,9 +300,10 @@ export default function KiotVietDashboard() {
 				}),
 			});
 			const result = response.data;
+			const totals = result?.totals;
 			toast.success(
-				`Đã đồng bộ ${formatNumber(result.processed)} hóa đơn${
-					result.failed ? `, ${formatNumber(result.failed)} lỗi` : ""
+				`Đã đồng bộ ${formatNumber(totals?.processed || 0)} bản ghi${
+					totals?.failed ? `, ${formatNumber(totals.failed)} lỗi` : ""
 				}`,
 			);
 			await Promise.all([dashboard.refetch(), status.refetch()]);

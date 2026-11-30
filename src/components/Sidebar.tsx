@@ -295,7 +295,7 @@ export default function Sidebar({
 					{showKiotviet && (
 						<>
 							<SectionLabel>KiotViet FnB</SectionLabel>
-							<NavItem icon={Receipt} label="Doanh thu KiotViet" path="/kiotviet" />
+							<NavItem icon={Receipt} label="Không gian KiotViet" path="/kiotviet" />
 						</>
 					)}
 

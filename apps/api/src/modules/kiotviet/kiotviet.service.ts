@@ -119,9 +119,10 @@ function mapInvoice(row: any): KiotVietInvoice {
   };
 }
 
-async function upsertInvoice(invoice: NormalizedInvoice) {
+/** Ghi một hóa đơn đã chuẩn hóa (dùng chung cho sync engine và webhook). */
+export async function upsertInvoice(invoice: NormalizedInvoice) {
   const invoiceId = BigInt(invoice.id);
-  const rawPayload = JSON.stringify(invoice.raw);
+  const rawData = invoice.raw;
 
   // Webhook invoice.update có thể chỉ gửi phần đầu hóa đơn (Id + Status).
   // Khi đó chỉ cập nhật trạng thái, tuyệt đối không xóa dòng hàng/thanh toán đã có.
@@ -140,7 +141,7 @@ async function upsertInvoice(invoice: NormalizedInvoice) {
           status: invoice.status,
           statusValue: invoice.statusValue,
           lastModifiedDate: invoice.lastModifiedDate ?? new Date(),
-          rawPayload,
+          rawData,
           syncedAt: new Date(),
         },
       });
@@ -176,7 +177,7 @@ async function upsertInvoice(invoice: NormalizedInvoice) {
         saleChannel: invoice.saleChannel,
         note: invoice.note,
         lastModifiedDate: invoice.lastModifiedDate,
-        rawPayload,
+        rawData,
         syncedAt: new Date(),
       },
       update: {
@@ -199,7 +200,7 @@ async function upsertInvoice(invoice: NormalizedInvoice) {
         saleChannel: invoice.saleChannel,
         note: invoice.note,
         lastModifiedDate: invoice.lastModifiedDate,
-        rawPayload,
+        rawData,
         syncedAt: new Date(),
       },
     });
@@ -258,7 +259,7 @@ async function upsertInvoice(invoice: NormalizedInvoice) {
           methodName: payment.methodName,
           amount: payment.amount,
           paidDate: payment.paidDate,
-          rawPayload: JSON.stringify(payment.raw),
+          rawData: JSON.stringify(payment.raw),
         })),
       });
     }
@@ -320,7 +321,7 @@ export async function getSyncState() {
   };
 }
 
-export async function runInvoiceSync(input: KiotVietSyncInput = { branchIds: [] }) {
+export async function runInvoiceSync(input: KiotVietSyncInput = { branchIds: [], full: false }) {
   if (syncRunning) {
     throw new HttpError(409, "KIOTVIET_SYNC_IN_PROGRESS", "Đang có tiến trình đồng bộ KiotViet chạy");
   }
@@ -472,7 +473,7 @@ export async function processWebhookInvoices(payload: unknown) {
 }
 
 export async function listBranches(): Promise<KiotVietBranch[]> {
-  const branches = await prisma.kv_branches.findMany({ orderBy: { name: "asc" } });
+  const branches = await prisma.kv_branches.findMany({ where: { isDeleted: false }, orderBy: { name: "asc" } });
   return branches.map(branch => ({
     id: branch.id,
     name: branch.name,
@@ -486,7 +487,7 @@ export async function getDashboard(query: KiotVietDashboardQuery): Promise<KiotV
   const { fromDate, toDate } = resolveDashboardRange(query);
   const branchId = query.branchId ?? null;
   const dateFilter = { gte: startOfDay(fromDate), lte: endOfDay(toDate) };
-  const scopeWhere: any = { purchaseDate: dateFilter };
+  const scopeWhere: any = { purchaseDate: dateFilter, isDeleted: false };
   if (branchId) scopeWhere.branchId = branchId;
   const completedWhere: any = { ...scopeWhere, status: 1 };
 

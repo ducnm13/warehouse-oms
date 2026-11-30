@@ -10,7 +10,23 @@ import { emitDocumentChanged } from "./common/realtime";
 
 export { attachRealtime, emitChatMessage, emitChatConversationEvent, emitChatTyping } from "./common/realtime";
 
+const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
+const MIN_SAFE = BigInt(Number.MIN_SAFE_INTEGER);
+
+/**
+ * Prisma trả về BigInt cho các bảng kv_* (KiotViet). JSON.stringify không hiểu
+ * BigInt nên res.json sẽ ném lỗi, cần replacer chuyển BigInt sang number khi nằm
+ * trong khoảng an toàn, ngược lại sang chuỗi để không mất chính xác.
+ */
+function bigIntJsonReplacer(_key: string, value: unknown) {
+  if (typeof value === "bigint") {
+    return value >= MIN_SAFE && value <= MAX_SAFE ? Number(value) : value.toString();
+  }
+  return value;
+}
+
 export async function mountV1Api(app: Express) {
+  app.set("json replacer", bigIntJsonReplacer);
   await runMigrations();
   const origins = (process.env.CORS_ORIGIN || "http://localhost:5173").split(",").map(value => value.trim());
   app.use("/api/v1", requestIdMiddleware, cors({ origin: origins, credentials: true }));
