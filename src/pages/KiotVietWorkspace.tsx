@@ -238,7 +238,10 @@ export default function KiotVietWorkspace() {
 			{tab === "finance" ? (
 				<div className="space-y-5">
 					<SyncMonitor canManage={canManage} />
-					<WebhookQrPanel canManage={canManage} />
+					<WebhookQrPanel
+						canManage={canManage}
+						qrSupported={resourcesByKey.get("qrTransactions")?.supported ?? true}
+					/>
 					<KiotVietResourceBrowser
 						resources={pickResources(TAB_RESOURCE_KEYS.finance)}
 						branches={branches}
@@ -506,7 +509,13 @@ function SyncMonitor({ canManage }: { canManage: boolean }) {
 	);
 }
 
-function WebhookQrPanel({ canManage }: { canManage: boolean }) {
+function WebhookQrPanel({
+	canManage,
+	qrSupported,
+}: {
+	canManage: boolean;
+	qrSupported: boolean;
+}) {
 	const queryClient = useQueryClient();
 	const [url, setUrl] = useState("");
 	const [secret, setSecret] = useState("");
@@ -721,12 +730,19 @@ function WebhookQrPanel({ canManage }: { canManage: boolean }) {
 			<div className="grid gap-4 xl:grid-cols-2">
 				<ReportCard title="Sinh mã QR động" description="VietQR cho hóa đơn hoặc đơn hàng (2.29)">
 					<div className="space-y-3 p-4">
+						{!qrSupported ? (
+							<div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-700">
+								KiotViet FnB chưa mở API sinh QR cho tenant hiện tại. Giao dịch QR vẫn được
+								nhận tự động qua webhook <code>payment.qr.update</code>.
+							</div>
+						) : null}
 						<div className="grid gap-3 sm:grid-cols-3">
 							<label className="block">
 								<span className="mb-1 block text-[12px] font-semibold text-slate-500">Đối tượng</span>
 								<select
 									value={qrTarget}
 									onChange={event => setQrTarget(event.target.value as "invoice" | "order")}
+									disabled={!qrSupported}
 								>
 									<option value="invoice">Hóa đơn</option>
 									<option value="order">Đơn hàng</option>
@@ -734,7 +750,11 @@ function WebhookQrPanel({ canManage }: { canManage: boolean }) {
 							</label>
 							<label className="block">
 								<span className="mb-1 block text-[12px] font-semibold text-slate-500">ID</span>
-								<input value={qrId} onChange={event => setQrId(event.target.value)} />
+								<input
+									value={qrId}
+									onChange={event => setQrId(event.target.value)}
+									disabled={!qrSupported}
+								/>
 							</label>
 							<label className="block">
 								<span className="mb-1 block text-[12px] font-semibold text-slate-500">Số tiền</span>
@@ -742,6 +762,7 @@ function WebhookQrPanel({ canManage }: { canManage: boolean }) {
 									type="number"
 									value={qrAmount}
 									onChange={event => setQrAmount(event.target.value)}
+									disabled={!qrSupported}
 								/>
 							</label>
 						</div>
@@ -750,7 +771,8 @@ function WebhookQrPanel({ canManage }: { canManage: boolean }) {
 								type="button"
 								className="erp-btn erp-btn-primary"
 								onClick={() => generateQr.mutate()}
-								disabled={!canManage || generateQr.isPending}
+								disabled={!canManage || !qrSupported || generateQr.isPending}
+								title={!qrSupported ? "KiotViet FnB chưa mở API sinh QR cho tenant hiện tại" : undefined}
 							>
 								<QrCode size={16} /> Sinh mã QR
 							</button>
@@ -776,6 +798,11 @@ function WebhookQrPanel({ canManage }: { canManage: boolean }) {
 
 				<ReportCard title="Tra cứu giao dịch QR" description="Kiểm tra trạng thái thanh toán VietQR">
 					<div className="space-y-3 p-4">
+						{!qrSupported ? (
+							<div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-700">
+								API tra cứu QR chưa mở; xem dữ liệu đã nhận trong phân hệ Giao dịch QR.
+							</div>
+						) : null}
 						<label className="block">
 							<span className="mb-1 block text-[12px] font-semibold text-slate-500">
 								Mã giao dịch QR
@@ -784,6 +811,7 @@ function WebhookQrPanel({ canManage }: { canManage: boolean }) {
 								value={lookupId}
 								onChange={event => setLookupId(event.target.value)}
 								placeholder="Nhập transactionId"
+								disabled={!qrSupported}
 							/>
 						</label>
 						<div className="flex justify-end">
@@ -791,7 +819,8 @@ function WebhookQrPanel({ canManage }: { canManage: boolean }) {
 								type="button"
 								className="erp-btn"
 								onClick={() => lookupQr.mutate()}
-								disabled={!lookupId || lookupQr.isPending}
+								disabled={!qrSupported || !lookupId || lookupQr.isPending}
+								title={!qrSupported ? "KiotViet FnB chưa mở API tra cứu QR cho tenant hiện tại" : undefined}
 							>
 								<Activity size={16} /> Tra cứu
 							</button>
