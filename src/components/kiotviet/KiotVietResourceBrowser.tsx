@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useReactToPrint } from "react-to-print";
 import {
@@ -839,16 +840,17 @@ export default function KiotVietResourceBrowser({
 				</div>
 			</div>
 
-			{detail ? (
+			{detail
+				? createPortal(
 				<div
-					className="fixed inset-0 z-[500] flex items-center justify-center bg-slate-900/55 p-4"
+					className="fixed inset-0 z-[500] bg-slate-900/45"
 					onClick={() => setDetail(null)}
 				>
 					<div
-						className="max-h-[88vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
+						className="erp-detail-drawer absolute right-0 top-0 flex h-full w-full max-w-[560px] flex-col bg-white shadow-2xl"
 						onClick={event => event.stopPropagation()}
 					>
-						<div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
+						<div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
 							<div>
 								<h2 className="text-[16px] font-bold text-slate-800">
 									{isInvoiceBill
@@ -883,66 +885,71 @@ export default function KiotVietResourceBrowser({
 							</div>
 						</div>
 
+						<div className="flex-1 overflow-y-auto">
 						{isInvoiceBill ? (
 							<>
-								<div className="bg-slate-50 px-5 py-5">
+								<div className="bg-slate-50 px-5 py-6">
 									<div
 										ref={billRef}
-										className="mx-auto w-full max-w-[380px] bg-white px-5 py-6 text-slate-900 shadow-sm"
+										className="mx-auto w-full max-w-[420px] bg-white px-6 py-8 text-slate-900 shadow-sm"
 										style={{ fontFamily: '"Courier New", ui-monospace, monospace' }}
 									>
 										<div className="text-center">
-											<p className="text-[11px] font-black uppercase tracking-wider">
+											<p className="text-[13px] font-black uppercase tracking-wider">
 												{detailBranch?.name || detail.branchName || "KiotViet"}
 											</p>
 											{detailBranch?.address ? (
-												<p className="mt-0.5 text-[10.5px] leading-snug text-slate-600">
+												<p className="mt-1 text-[12px] leading-snug text-slate-600">
 													ĐC: {detailBranch.address}
 												</p>
 											) : null}
 											{detailBranch?.phone ? (
-												<p className="text-[10.5px] text-slate-600">ĐT: {detailBranch.phone}</p>
+												<p className="text-[12px] text-slate-600">ĐT: {detailBranch.phone}</p>
 											) : null}
-											<p className="mt-3 text-[15px] font-black uppercase tracking-wide">
+											<p className="mt-4 text-[19px] font-black uppercase tracking-wide">
 												Phiếu tính tiền
 											</p>
-											<p className="text-[12.5px] font-bold">{detail.code}</p>
+											<p className="mt-0.5 text-[14px] font-bold">{detail.code}</p>
 										</div>
 
-										<div className="mt-3 flex items-center justify-between text-[10.5px]">
+										<div className="mt-4 flex items-center justify-between text-[12px]">
 											<span>Giờ vào: {formatDateTime(detail.purchaseDate)}</span>
 											<span>Giờ in: {formatDateTime(new Date())}</span>
 										</div>
+										<div className="mt-1 flex items-center justify-between text-[12px] text-slate-600">
+											<span>Kênh bán: {detail.saleChannel || "—"}</span>
+											<span>Trạng thái: {detail.statusValue || "—"}</span>
+										</div>
 										{detail.customerName ? (
-											<p className="text-[10.5px]">
+											<p className="mt-1 text-[12px]">
 												Khách hàng: {detail.customerName}
 												{detail.customerPhone ? ` · ${detail.customerPhone}` : ""}
 											</p>
 										) : null}
 
-										<div className="my-2 border-t border-dashed border-slate-400" />
+										<div className="my-3 border-t border-dashed border-slate-400" />
 
-										<table className="w-full text-[10.5px]">
+										<table className="w-full text-[12px]">
 											<thead>
 												<tr className="border-b border-dashed border-slate-400 text-left">
-													<th className="py-1 pr-1 font-bold">Tên hàng</th>
-													<th className="py-1 text-right font-bold">Đ.Giá</th>
-													<th className="py-1 text-right font-bold">SL</th>
-													<th className="py-1 text-right font-bold">Thành tiền</th>
+													<th className="py-1.5 pr-1 font-bold">Tên hàng</th>
+													<th className="py-1.5 text-right font-bold">Đ.Giá</th>
+													<th className="py-1.5 text-right font-bold">SL</th>
+													<th className="py-1.5 text-right font-bold">Thành tiền</th>
 												</tr>
 											</thead>
 											<tbody>
 												{invoiceItems.map((item, index) => (
 													<tr key={String(item.id ?? index)} className="align-top">
-														<td className="py-1 pr-1">
+														<td className="py-1.5 pr-1">
 															{item.productName || "—"}
 															{item.unitName ? (
 																<span className="text-slate-500"> ({item.unitName})</span>
 															) : null}
 														</td>
-														<td className="py-1 text-right">{money(item.price)}</td>
-														<td className="py-1 text-right">{qty(item.quantity)}</td>
-														<td className="py-1 text-right font-semibold">{money(item.total)}</td>
+														<td className="py-1.5 text-right">{money(item.price)}</td>
+														<td className="py-1.5 text-right">{qty(item.quantity)}</td>
+														<td className="py-1.5 text-right font-semibold">{money(item.total)}</td>
 													</tr>
 												))}
 												{!invoiceItems.length ? (
@@ -955,9 +962,9 @@ export default function KiotVietResourceBrowser({
 											</tbody>
 										</table>
 
-										<div className="my-2 border-t border-dashed border-slate-400" />
+										<div className="my-3 border-t border-dashed border-slate-400" />
 
-										<div className="space-y-1 text-[11px]">
+										<div className="space-y-1.5 text-[12.5px]">
 											<div className="flex justify-between">
 												<span>Tổng tiền hàng:</span>
 												<b>{money(billSubTotal)}</b>
@@ -968,7 +975,7 @@ export default function KiotVietResourceBrowser({
 													<span>{money(detail.discount)}</span>
 												</div>
 											) : null}
-											<div className="flex justify-between text-[13px]">
+											<div className="flex justify-between text-[16px]">
 												<b>Tổng cộng:</b>
 												<b>{money(detail.total)}</b>
 											</div>
@@ -984,32 +991,40 @@ export default function KiotVietResourceBrowser({
 											) : null}
 										</div>
 
-										{invoicePayments.length ? (
-											<>
-												<div className="my-2 border-t border-dashed border-slate-400" />
-												<div className="space-y-0.5 text-[10.5px]">
-													{invoicePayments.map((payment, index) => (
-														<div
-															key={String(payment.id ?? index)}
-															className="flex justify-between"
-														>
-															<span>
-																{payment.methodName || payment.paymentMethod || "Thanh toán"}
-															</span>
-															<span>{money(payment.amount)}</span>
-														</div>
-													))}
+										<div className="my-3 border-t border-dashed border-slate-400" />
+
+										<div className="space-y-0.5 text-[12px]">
+											<p className="font-bold">Thanh toán</p>
+											{invoicePayments.length ? (
+												invoicePayments.map((payment, index) => (
+													<div
+														key={String(payment.id ?? index)}
+														className="flex justify-between"
+													>
+														<span>
+															{payment.methodName || payment.paymentMethod || "Thanh toán"}
+														</span>
+														<span>{money(payment.amount)}</span>
+													</div>
+												))
+											) : (
+												<div className="flex justify-between">
+													<span>Đã thanh toán</span>
+													<span>{money(detail.paidAmount)}</span>
 												</div>
-											</>
-										) : null}
+											)}
+										</div>
 
 										{detail.note ? (
-											<p className="mt-2 text-[10px] italic text-slate-600">Ghi chú: {detail.note}</p>
+											<p className="mt-2 text-[11.5px] italic text-slate-600">Ghi chú: {detail.note}</p>
 										) : null}
 
-										<div className="my-2 border-t border-dashed border-slate-400" />
-										<p className="text-center text-[10.5px] italic">
+										<div className="my-3 border-t border-dashed border-slate-400" />
+										<p className="text-center text-[12px] italic">
 											Cảm ơn quý khách và hẹn gặp lại!!!
+										</p>
+										<p className="mt-1 text-center text-[10.5px] uppercase tracking-wider text-slate-400">
+											Mã hóa đơn: {detail.code}
 										</p>
 									</div>
 								</div>
@@ -1018,7 +1033,7 @@ export default function KiotVietResourceBrowser({
 									<summary className="cursor-pointer text-[12.5px] font-semibold text-slate-500">
 										Thông tin kỹ thuật
 									</summary>
-									<div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+									<div className="mt-3 grid gap-3 sm:grid-cols-2">
 										{detailEntries.map(([key, value]) => (
 											<div key={key} className="rounded-xl bg-[#f4f7fe] px-4 py-3">
 												<p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
@@ -1038,7 +1053,7 @@ export default function KiotVietResourceBrowser({
 							</>
 						) : (
 							<>
-								<div className="grid gap-3 px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">
+								<div className="grid gap-3 px-5 py-4 sm:grid-cols-2">
 									{detailEntries.map(([key, value]) => (
 										<div key={key} className="rounded-xl bg-[#f4f7fe] px-4 py-3">
 											<p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
@@ -1089,8 +1104,10 @@ export default function KiotVietResourceBrowser({
 								) : null}
 							</>
 						)}
+						</div>
 					</div>
-				</div>
+				</div>,
+				document.body,
 			) : null}
 
 			{form ? (

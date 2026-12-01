@@ -1311,6 +1311,21 @@ input.erp-month-input::-webkit-datetime-edit,
 	}
 }
 
+@keyframes erp-slide-in-right {
+	from {
+		opacity: 0.4;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+/* Drawer chi tiết mở từ bên phải (KiotViet resource browser). */
+.erp-detail-drawer {
+	animation: erp-slide-in-right 0.16s ease-out;
+}
+
+
 /* keep backward compat with old name used in some pages */
 @keyframes fade-in {
 	from {

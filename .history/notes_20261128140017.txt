@@ -1,0 +1,1855 @@
+
+2.4.1. Lấy danh sách hàng hóa
+- Mục đích sử dụng: Trả về toàn bộ hàng hóa theo cửa hàng đã được xác nhận (authenticated retailer)
+
+- Phương thức và URL: GET 
+
+- Request: Sử dụng hàm GET với tham số:
+
+{
+
+                    “orderBy”: string, optional //Sắp xếp dữ liệu theo trường orderBy (ví dụ: orderBy=Name)
+
+                    “lastModifiedFrom”: datetime? // thời gian cập nhật
+
+                    “pageSize”: int, // số items trong 1 trang, mặc định 20 items, tối đa 100 items
+
+                    “currentItem”: int, // lấy dữ liệu từ bản ghi currentItem
+
+                    “includeInventory”: Boolean, // có lấy thông tin tồn kho?
+
+                    “includePricebook”: Boolean, // có lấy thông tin bảng giá? 
+
+                    “IncludeSerials”: Boolean, // lấy thông tin serial imei
+
+                    “IncludeBatchExpires”: Boolean, // lấy thông tin lô, hạn sử dụng
+
+                    “includeWarranties”: Boolean, // Lấy thông tin bảo hành
+
+                    “masterUnitId”: long?, //Id hàng hoá đơn vị cần filter
+
+                    “masterProductId”: long?, //Id hàng hoá cùng loại cần filter
+
+                    “categoryId”: int?, //Id nhóm hàng cần filter
+
+                    “BranchIds”: []int, //Id chi nhánh cần xem tồn kho
+
+                    “orderDirection”: string, optional
+
+                    "includeRemoveIds": bool, //Có lấy thông tin danh sách Id bị xoá dựa
+
+                    "includeQuantity": bool, //có lấy thông tin định mức tồn
+
+                    "productType": bool, //loại hàng hóa
+
+                    "includeMaterial": bool, //có lấy danh sách hàng thành phần
+
+                    "isActive": bool? //Hàng đang kinh doanh,
+
+                    "name": string //search hàng hóa theo tên
+
+                    "includeSoftDeletedAttribute": bool //Có lấy thông tin danh sách thuộc tính bị xóa của hàng hóa (mặc định là true nếu không truyền tham số này => Nghĩa là lấy tất cả thuộc tính bao gồm thuộc tính đã bị xóa. Ngược lại nếu = false thì loại bỏ các thuộc tính đã bị xóa).
+
+                    “tradeMarkId”: int?, //Id thương hiệu cần filter
+
+                    "IncludeProductShelves": boolean? // Có lấy thông tin vị trí sản phẩm
+
+}
+
+ 
+
+- Nếu có "OrderDirection", chọn sắp xếp kết quả về theo:
+
+ASC (Mặc định)​
+
+DESC
+
+- Nếu có "productType", giá trị thuộc :
+
+1: hàng combo
+
+3: hàng hóa dịch vụ
+
+2: các hàng hóa còn lại
+
+​“includeMaterial”: Boolean //Có lấy thông tin danh sách hàng thành phần hay không
+
+- Response:
+
+“removeId”: int [], // Danh sách Id hàng hóa bị xóa dựa trên ModifiedDate
+
+“total”: int, // Tổng số hàng hóa
+
+“pageSize”: int,
+
+“data”: [{
+
+“id”: long, // ID hàng hóa
+
+“code”: string, // Code hàng hóa
+
+“barCode”: string, //Mã vạch hàng hóa
+
+“retailerId”: int, // Id cửa hàng
+
+"allowsSale": Boolean, // Sản phẩm được bán trực tiếp hay không
+
+"name": string, // Tên sản phẩm
+
+"categoryId": int, // Id của nhóm hàng hóa
+
+"categoryName": string, // Tên của nhóm hàng hóa
+
+"tradeMarkId": int, // Id của thương hiệu
+
+"tradeMarkName": string, // Tên của thương hiệu
+
+"fullName": string, // Tên sản phẩm bao gồm thuộc tính và đơn vị tính
+
+“description”: string, // Mô tả sản phẩm
+
+"hasVariants": Boolean?, // Sản phẩm có thuộc tính hay không
+
+"attributes": [{
+
+“productId”: long, // Id sản phẩm
+
+“attributeName”: string, // tên thuộc tính
+
+“attributeValue”: string // giá trị thuộc tính
+
+}], // danh sách thuộc tính
+
+“unit”: string, // đơn vị tính của 1 sản phẩm,
+
+“masterUnitId”: long, // Id của hàng hóa đơn vị cơ bản (null)
+
+“masterProductId”: long?,
+
+“conversionValue”: double?, // Đơn vị quy đổi
+
+"units": [{
+
+“id”: long, // ID sản phẩm
+
+“code”: string, // Mã sản phẩm                  
+
+“name”: string, // Tên sản phẩm                                    
+
+“fullName”: string, // Tên sản phẩm                              
+
+“unit”: string, // Đơn vị tính
+
+“conversionValue”: double, // Đơn vị quy đổi
+
+“basePrice”: decimal, // Giá bán của sản phẩm
+
+"Price": "decimal?", // Giá bán trước thuế của sản phẩm
+
+ "PriceAfterTax": "decimal?", // Giá bán sau thuế của sản
+
+}
+
+], // danh sách đơn vị tính
+
+“images”: [{“Image”: string, // ảnh sản phẩm}], // Danh sách hình ảnh của hàng hóa                                     
+
+“inventories”: [{
+
+"productId": long, // Id của sản phẩm
+
+"productCode": string, // Mã của sản phẩm
+
+"productName": string, // Tên của sản phẩm
+
+"branchId": int, // Id của chi nhánh
+
+"branchName": string, // Tên của chi nhánh
+
+"onHand": double?, // Tồn kho theo chi nhánh
+
+"cost": decimal?, // Giá sản phẩm
+
+"onOrder": double, // Số lượng đặt từ nhà cung cấp theo chi nhánh
+
+“reserved”: double, // Đặt hàng theo chi nhánh
+
+"minQuality": double, // Định mức tồn thấp nhất
+
+"maxQuality": double, // Định mức tồn cao nhất
+
+}], // danh sách tồn kho trên các chi nhánh
+
+“priceBooks”: // bảng giá (mặc định là bảng giá chung)
+
+[{
+
+"priceBookId": long, // ID bảng giá
+
+"priceBookName": string, // Tên bảng giá
+
+“productId”: long// ID sản phẩm
+
+"isActive": Boolean, // Có được sử dụng?
+
+“startDate”: datetime?, // có hiệu lực từ ngày
+
+“endDate”: datetime?, // có hiệu lực đến ngày
+
+“price”: decimal, // Giá bán theo bảng giá
+
+}], // danh sách các bảng giá mà sản phẩm đang được gán
+
+“productFormulas”: [
+
+{
+
+"materialId": "long", // ID hàng thành phần
+
+"materialCode": "string", // Code hàng thành phần
+
+"materialFullName": "string", // Tên đầy đủ hàng thành phần
+
+"materialName": "string", // Tên hàng thành phần
+
+"materialPrice": "decimal?", // Giá hàng thành phần trong combo
+
+"materialDiscount": "decimal?", // Số tiền giảm giá của hàng thành phần trong combo
+
+"materialDiscountRatio": "string", // Tỉ lệ giảm giá của hàng thành phần trong
+
+“quantity”: int, // số lượng
+
+“basePrice”: decimal, // giá
+
+"Price": "decimal?", // Giá bán trước thuế của sản phẩm
+
+"PriceAfterTax": "decimal?", // Giá bán sau thuế của sản phẩm
+
+“productId”: long?, // mã hàng combo chứa sản phẩm này
+
+“product”: // chi tiết sản phẩm
+
+{
+
+“createdDate”: datetime?, // ngày tạo
+
+“id”: long, // ID sản phẩm của thành phần,
+
+“retailerId”: long, // Id cửa hàng,
+
+“code”: string , // code sản phẩm của thành phần,
+
+“name”: string?, // tên hàng thành phần,
+
+“fullName”: datetime?, // tên đầy đủ hàng thành phần,
+
+“categoryId”: int, // Id của nhóm hàng hóa,
+
+“allowsSale”: Boolean, // Sản phẩm được bán trực tiếp hay không,
+
+“hasVariants”: Boolean?, // Sản phẩm có thuộc tính hay không,
+
+“basePrice”: decimal, // Giá bán của sản phẩm,
+
+"Price": "decimal?", // Giá bán trước thuế của sản phẩm
+
+"PriceAfterTax": "decimal?", // Giá bán sau thuế của sản phẩm
+
+“unit”: string, // Đơn vị tính,
+
+“conversionValue”: double?, // Đơn vị quy đổi,
+
+“modifiedDate”: datetime?, // ngày sửa,
+
+“isActive”: Boolean, // Có được sử dụng?,
+
+“isRewardPoint”: bool?, // có tích điểm hay không,
+
+“orderTemplate”: string, //Mẫu ghi chú (hóa đơn đặt hàng),
+
+“isLotSerialControl”: bool?, //Có phải imei hay không
+
+“isBatchExpireControl”: bool? //Có phải Hàng lô/ date hay không
+
+},                
+
+     }
+
+], // Danh sách hàng thành phần (nếu có)             
+
+"productSerials": // Danh sách Imei          
+
+[{
+
+"productId": long, //Id sản phẩm
+
+"serialNumber": string, //số serial Imei
+
+"status": int, // 1: còn hàng, 0: hết hàng
+
+"branchId": int, // id chi nhánh
+
+"quantity": double?, //Số lượng: 1
+
+"createdDate": datetime, //ngày tạo
+
+"modifiedDate": datetime?, //ngày sửa
+
+}],
+
+"productBatchExpires": // Danh sách lô
+
+[{
+
+"productId": long, //Id sản phẩm
+
+"onHand": double, //Tồn kho của lô
+
+"batchName":  string, //Tên lô
+
+"expireDate": datetime, //ngày hết hạn lô
+
+"fullNameVirgule": string, //Tên đầy đủ của lô
+
+"branchId": int, // id chi nhánh
+
+}],
+
+ }],
+
+"productWarranties": [{
+
+"Id": long, // id bảo hành bảo trì
+
+"description": string, //mô tả
+
+"numberTime": int, // thời gian bảo hành
+
+"timeType": int, // kiểu thời gian(ngày:1 tháng:2 năm:3)
+
+"warrantyType": int, //kiểu bảo hành (bảo hành:1, bảo trì: 3)
+
+"productId": long, //productId
+
+"retailerId": long, //retailerId
+
+"createdBy": long?, // người tạo
+
+"createdDate": datetime?,  // thời gian tạo
+
+"modifiedDate": datetime?, // thời gian thay đổi
+
+}]
+
+“basePrice”: decimal?, // giá sản phẩm
+
+"Price": "decimal?", // Giá bán trước thuế của sản phẩm
+
+"PriceAfterTax": "decimal?", // Giá bán sau thuế của sản phẩm
+
+“weight”: double?, // trọng lượng sản phẩm
+
+“modifiedDate”: datetime // thời gian cập nhật
+
+“createdDate”: datetime, // thời gian tạo,
+
+“orderTemplate”: string //Mẫu ghi chú (hóa đơn đặt hàng),
+
+“minQuantity” : int  //Định mức tồn nhỏ nhất
+
+“maxQuantity” : int  //Định mức tồn nhiều nhất,
+
+"productShelves": // Danh sách vị trí sản phẩm trên các chi nhánh
+
+[{
+
+"branchId": long, // Id của chi nhánh
+
+"branchName": string, // Tên của chi nhánh
+
+"ProductShelves": string // Vị trí sản phẩm (Vị trí 1 | Vị trí 2)
+
+}]
+"taxType": string, // Loại thuế của sản phẩm ("khau_tru" hoặc "truc_tiep")
+
+"taxRate": string, // Mức thuế khấu trừ tương ứng (Cho phép các giá trị: 0, 5, 8, 10, "KCT", "KKKNT") (áp dụng nếu taxType = "khau_tru")
+
+"taxRateDirect": decimal? // Tỷ lệ tính thuế trực tiếp (%) (Cho phép các giá trị: 1, 2, 3, 5, null) (áp dụng nếu taxType = "truc_tiep")
+
+"productTaxs": [
+
+               {
+
+                   "id": "long",
+
+                   "productId": "long", // ID hàng hóa
+
+                   "taxId": "int", // ID thuế
+
+                   "value": "decimal?", // Mức thuế
+
+                   "name": "string" // Tên mức thuế
+
+               }
+
+  "isApplyTaxReduction": true/false (trạng thái áp dụng giảm thuế của hàng hóa)
+
+           ],
+
+           // Thông tin thuế bán hàng
+
+          "saleTax": {
+
+               "id": "long",
+
+               "productId": "long", // ID hàng hóa
+
+               "taxId": "int", // ID thuế
+
+               "value": "decimal?", // Mức thuế
+
+               "name": "string" // Tên mức thuế
+
+           },
+
+// Thông tin thuế nhập hàng
+
+           "purchaseTax": {
+
+               "id": "long",
+
+               "productId": "long", // ID hàng hóa
+
+               "taxId": "int", // ID thuế
+
+               "value": "decimal?", // Mức thuế
+
+               "name": "string" // Tên mức thuế
+
+           }
+
+       }
+
+   ]
+
+}
+
+ 
+2.4.2. Lấy chi tiết hàng hóa
+- Mục đích sử dụng: Trả lại chi tiết của một sản phẩm cụ thể theo ID, theo Code
+
+- Phương thức và URL:
+
+Theo Id : GET 
+
+Theo Code : GET 
+
+Có lấy thuộc tính đã xóa mềm của hàng hóa: GET 
+
+​- Request: Sử dụng hàm GET với tham số:
+
+“id”: long // ID của hàng hóa
+“code”: string // Mã của hàng hóa
+
+"includeSoftDeletedAttribute": bool //Có lấy thông tin danh sách thuộc tính bị xóa của hàng hóa (mặc định là true nếu không truyền tham số này => Nghĩa là lấy tất cả thuộc tính bao gồm thuộc tính đã bị xóa. Ngược lại nếu = false thì loại bỏ các thuộc tính đã bị xóa).
+
+- Response:
+
+{
+
+“id”: long, // ID hàng hóa
+
+“code”: string, // Code hàng hóa
+
+“barCode”: string, // Mã vạch hàng hóa
+
+“retailerId”: int, // ID cửa hàng
+
+"allowsSale": Boolean?, // Sản phẩm được bán trực tiếp hay không
+
+"name": string, // Tên sản phẩm
+
+"categoryId": int, // ID của nhóm hàng hóa
+
+"tradeMarkId": int, // ID của thương hiệu
+
+"type": byte?, // Loại hàng hóa
+
+"categoryName": string, // Tên của nhóm hàng hóa
+
+"fullName": string, // Tên sản phẩm bao gồm unit và thuộc tính?
+
+ “description”: string, // Mô tả sản phẩm
+
+"hasVariants": Boolean?, // Sản phẩm có thuộc tính hay không
+
+"attributes": [
+
+       {
+
+           "productId": "long", // ID thuộc tính
+
+           "attributeName": "string", // Tên thuộc tính
+
+           "attributeValue": "string" // Giá trị thuộc tính
+
+       }
+
+], // Danh sách thuộc tính
+
+“unit”: string, // Đơn vị tính của 1 sản phẩm,
+
+“masterProductId”: long?,
+
+“masterUnitId”: long, // ID của hàng hóa đơn vị cơ bản (null)
+
+“conversionValue”: double?, // Đơn vị quy đổi
+
+"units": [
+
+       {
+
+“id”: long, // ID sản phẩm
+
+“code”: string, // Mã sản phẩm ,
+
+“name”: string, //Tên sản phẩm
+
+“fullName”: string, // Tên sản phẩm bao gồm thuộc tính và đơn vị tính     
+
+“unit”: string, // Đơn vị tính
+
+“conversionValue”: double, // Đơn vị quy đổi
+
+“basePrice”: decimal, // Giá bán của sản phẩm
+
+"Price": "decimal?", // Giá bán trước thuế của sản phẩm
+
+"PriceAfterTax": "decimal?", // Giá bán sau thuế của sản phẩm
+
+     }
+
+], // Danh sách đơn vị tính
+
+“images”: string [], // Danh sách hình ảnh của hàng hóa        
+
+“inventories”: // Danh sách tồn kho trên các chi nhánh
+
+[{
+
+"productId": long, // Id của sản phẩm
+
+"productCode": string, // Mã của sản phẩm
+
+"productName": string, // Tên của sản phẩm
+
+"branchId": long, // Id của chi nhánh
+
+"branchName": long, // Tên của chi nhánh
+
+"onHand": double?, // Tồn kho theo chi nhánh
+
+"cost": decimal?, // Giá sản phẩm
+
+“reserved”: double // Đặt hàng theo chi nhánh
+
+}],
+
+“priceBooks": [
+
+       {
+
+"priceBookId": long, // ID bảng giá
+
+"priceBookName": string, // Tên bảng giá
+
+“productId”: long// ID sản phẩm
+
+"isActive": Boolean, // Có được sử dụng?
+
+“startDate”: datetime?, // Có hiệu lực từ ngày
+
+“endDate”: datetime?, // Có hiệu lực đến ngày
+
+“price”: decimal, // Giá bán theo bảng giá
+
+     }
+
+], // Danh sách bảng giá, mặc định có bảng giá chung
+
+ “productFormulas”: // Danh sách hàng thành phần (nếu có)
+
+[{
+
+"materialId": "long", // ID hàng thành phần
+
+           "materialCode": "string", // Mã hàng thành phần
+
+           "materialFullName": "string", // Tên hàng thành phần bao gồm thuộc tính và đơn vị tính
+
+           "materialName": "string", // Tên hàng thành phần
+
+"materialPrice": "decimal?", // Giá hàng thành phần trong combo
+
+           "materialDiscount": "decimal?", // Số tiền giảm giá của hàng thành phần trong combo
+
+"materialDiscountRatio": "string", // Tỉ lệ giảm giá của hàng thành phần trong combo
+
+“quantity”: int, // Số lượng
+
+“basePrice”: decimal, // Giá bán hàng thành phần
+
+"Price": "decimal?", // Giá bán trước thuế của sản phẩm
+
+"PriceAfterTax": "decimal?", // Giá bán sau thuế của sản phẩm
+
+“productId”: long?, // ID hàng thành phần
+
+“product”: // Chi tiết hàng thành phần                       
+
+{
+
+“createdDate”: datetime?, // Ngày tạo hàng hóa
+
+“id”: long, // ID hàng thành phần
+
+“retailerId”: long, // ID cửa hàng
+
+“code”: string , // Mã hàng thành phần
+
+“name”: string?, // Tên hàng thành phần
+
+“fullName”: datetime?, // Tên hàng thành phần bao gồm thuộc tính và đơn vị tính
+
+“categoryId”: int, // ID của nhóm hàng hóa
+
+“allowsSale”: Boolean, // Sản phẩm được bán trực tiếp hay không
+
+“hasVariants”: Boolean?, // Sản phẩm có thuộc tính hay không
+
+“basePrice”: decimal, // Giá bán của sản phẩm
+
+"Price": "decimal?", // Giá bán trước thuế của sản phẩm
+
+"PriceAfterTax": "decimal?", // Giá bán sau thuế của sản phẩm
+
+“unit”: string, // Đơn vị tính
+
+“conversionValue”: double?, // Đơn vị quy đổi
+
+“modifiedDate”: datetime?, // Ngày gần nhất có cập nhật hàng hóa
+
+“isActive”: Boolean, // Trạng thái kinh doanh hàng hóa (true: Đang kinh doanh | false: ngừng kinh doanh)
+
+“isRewardPoint”: bool?, // Có tích điểm hay không
+
+“orderTemplate”: string //Mẫu ghi chú (hóa đơn đặt hàng)
+
+}
+
+}
+
+], // Danh sách hàng thành phần (nếu có)
+
+“basePrice”: decimal, // giá sản phẩm
+
+"Price": "decimal?", // Giá bán trước thuế của sản phẩm
+
+"PriceAfterTax": "decimal?", // Giá bán sau thuế của sản
+
+“weight”: double, // trọng lượng sản phẩm
+
+“modifiedDate”: datetime, // thời gian cập nhật
+
+“createdDate”: datetime, // thời gian tạo
+
+“isLotSerialControl”: bool?,//Có phải imei hay không
+
+“isBatchExpireControl”: bool?,//Có phải Hàng lô/ date hay không
+
+"productSerials":  // Danh sách Imei
+
+[{
+
+"productId": long, //Id sản phẩm
+
+"serialNumber": string, //số serial Imei
+
+"status": int, // 1: còn hàng, 0: hết hàng
+
+"branchId": int, // id chi nhánh
+
+"quantity": double?, //Số lượng: 1
+
+"createdDate": datetime, //ngày tạo
+
+"modifiedDate": datetime?, //ngày sửa
+
+}],
+
+"productBatchExpires": // Danh sách lô
+
+[{
+
+"productId": long, //Id sản phẩm
+
+"onHand": double, //Tồn kho của lô
+
+"batchName":  string, //Tên lô
+
+"expireDate": datetime, //ngày hết hạn lô
+
+"fullNameVirgule": string, //Tên đầy đủ của lô
+
+"branchId": int, // ID chi nhánh
+
+}]
+
+"productShelves": // Danh sách vị trí sản phẩm trên các chi nhánh
+
+[{
+
+"branchId": long, // Id của chi nhánh
+
+"branchName": string, // Tên của chi nhánh
+
+"ProductShelves": string // Vị trí sản phẩm (Vị trí 1 | Vị trí 2)
+
+}]
+"taxType": string, // Loại thuế của sản phẩm ("khau_tru" hoặc "truc_tiep")
+
+"taxRate": string, // Mức thuế khấu trừ tương ứng (Cho phép các giá trị: 0, 5, 8, 10, "KCT", "KKKNT") (áp dụng nếu taxType = "khau_tru")
+
+"taxRateDirect": decimal? // Tỷ lệ tính thuế trực tiếp (%) (Cho phép các giá trị: 1, 2, 3, 5, null) (áp dụng nếu taxType = "truc_tiep")
+
+"productTaxs": [
+
+{
+
+"id": "long",
+
+"productId": "long", // ID hàng hóa
+
+"taxId": "int", // ID thuế
+
+"value": "decimal?", // Mức thuế
+
+"name": "string" // Tên mức thuế
+
+}
+
+],
+
+"saleTax": {
+
+               "id": "long",
+
+               "productId": "long", // ID hàng hóa
+
+               "taxId": "int", // ID thuế
+
+               "value": "decimal?", // Mức thuế
+
+               "name": "string" // Tên mức thuế
+
+       },
+
+"isApplyTaxReduction": true/false (trạng thái áp dụng giảm thuế của hàng hóa)
+
+"purchaseTax": {
+
+"id": "long",
+
+"productId": "long", // ID hàng hóa
+
+"taxId": "int", // ID thuế
+
+"value": "decimal?", // Mức thuế
+
+"name": "string" // Tên mức thuế
+
+}
+
+}
+2.4.9. Lấy danh sách tồn kho hàng hóa
+Mục đích sử dụng: Trả về toàn bộ hàng hóa theo cửa hàng đã được xác nhận (authenticated retailer)
+
+Phương thức và URL: GET 
+
+Request: Sử dụng hàm GET với tham số: 
+
+   {
+
+    “orderBy”: string, optional //Sắp xếp dữ liệu theo trường orderBy (ví dụ: orderBy=Code)
+
+    “lastModifiedFrom”: datetime? // thời gian cập nhật
+
+    “branchIds”: [int] // danh sách chi nhánh,
+
+    “pageSize”: int, // số items trong 1 trang, mặc định 20 items, tối đa 100 items
+
+    “currentItem”: int, // lấy dữ liệu từ bản ghi currentItem
+
+ }
+
+Nếu có "OrderDirection", chọn sắp xếp kết quả về theo:
+
+ASC (Mặc định)
+DESC
+Response:
+
+“total”: int, // Tổng số hàng hóa
+
+“pageSize”: int,
+
+“data”: [{
+
+    “id”: long, // ID hàng hóa
+
+    “code”: string, // Code hàng hóa
+
+    “createdDate”: datetime? // ngày tạo
+
+    “modifiedDate”: datetime? //ngày cập nhật
+
+    "inventories": [
+
+        {
+
+         “branchId”: long, // Id chi nhánh
+
+         “onhand”: double, // tồn kho
+
+         “reserved”: double, // đặt hàng kho
+
+        }
+
+    ], // danh sách tồn kho của hàng hóa theo chi nhánh
+
+ }],
+
+2.7. Lấy danh sách chi nhánh
+- Mục đích sử dụng: Trả lại danh sách toàn bộ chi nhánh của cửa hàng đã được xác nhận
+
+- Phương thức và URL: GET 
+
+- Request: Sử dụng hàm GET với tham số:
+
+“lastModifiedFrom”: datetime? // thời gian cập nhật
+“pageSize”: int?, // số items trong 1 trang, mặc định 20 items, tối đa 100 items
+“currentItem”: int?,
+“orderBy”: string, //Sắp xếp dữ liệu theo trường orderBy (Ví dụ: orderBy=name)
+“orderDirection”: string, //Sắp xếp kết quả trả về theo: Tăng dần Asc (Mặc định), giảm dần Desc, “includeRemoveIds”: boolean, //Có lấy thông tin danh sách Id bị xoá dựa trên lastModifiedFrom
+
+- Response:
+
+{
+
+"removedIds": int [], // chi nhánh ngừng hoạt động
+"total": int,
+“pageSize”: int,
+"data": [
+
+{
+
+"id": int, // Id chi nhánh
+"branchName": string,
+“branchCode”: string,
+"contactNumber": string,
+"retailerId": int, // Id cửa hàng
+"email": string,
+“address”: string,
+"modifiedDate": datetime?
+“createdDate”: datetime
+
+}
+
+"timestamp": datetime
+
+}
+
+2.7. Lấy danh sách chi nhánh
+- Mục đích sử dụng: Trả lại danh sách toàn bộ chi nhánh của cửa hàng đã được xác nhận
+
+- Phương thức và URL: GET https://public.kiotapi.com/branches
+
+- Request: Sử dụng hàm GET với tham số:
+
+“lastModifiedFrom”: datetime? // thời gian cập nhật
+“pageSize”: int?, // số items trong 1 trang, mặc định 20 items, tối đa 100 items
+“currentItem”: int?,
+“orderBy”: string, //Sắp xếp dữ liệu theo trường orderBy (Ví dụ: orderBy=name)
+“orderDirection”: string, //Sắp xếp kết quả trả về theo: Tăng dần Asc (Mặc định), giảm dần Desc, “includeRemoveIds”: boolean, //Có lấy thông tin danh sách Id bị xoá dựa trên lastModifiedFrom
+
+- Response:
+
+{
+
+"removedIds": int [], // chi nhánh ngừng hoạt động
+"total": int,
+“pageSize”: int,
+"data": [
+
+{
+
+"id": int, // Id chi nhánh
+"branchName": string,
+“branchCode”: string,
+"contactNumber": string,
+"retailerId": int, // Id cửa hàng
+"email": string,
+“address”: string,
+"modifiedDate": datetime?
+“createdDate”: datetime
+
+}
+
+"timestamp": datetime
+
+}
+
+2.12.1. Lấy danh sách hóa đơn 
+- Mục đích sử dụng: Trả về danh sách hóa đơn theo cửa hàng đã được xác nhận
+
+- Phương thức và URL: GET https://public.kiotapi.com/invoices
+
+- Request: Sử dụng hàm GET với tham số:
+
+“branchIds”: int[], optional // ID chi nhánh
+“customerIds”: long[], optional // Id khách hàng
+“customerCode”: string //Mã khách hàng
+“status”: int[], optional // Tình trạng đặt hàng
+“includePayment”: Boolean, // có lấy thông tin thanh toán
+ “includeInvoiceDelivery”: Boolean, //hóa đơn có giao hàng hay không
+“lastModifiedFrom”: datetime? // thời gian cập nhật
+“pageSize”: int?, // số items trong 1 trang, mặc định 20 items, tối đa 100 items
+“currentItem”: int,
+“lastModifiedFrom”: datetime? // thời gian cập nhật
+“toDate”: datetime? //Thời gian cập nhật cho đến thời điểm toDate
+“orderBy”: string, //Sắp xếp dữ liệu theo trường orderBy (Ví dụ: orderBy=name)
+“pageSize”: int?, // số items trong 1 trang, mặc định 20 items, tối đa 100 items
+“orderDirection”: string, //Sắp xếp kết quả trả về theo: Tăng dần Asc (Mặc định), giảm dần Desc
+
+“orderId”: long?, // Lọc danh sách hóa đơn theo Id của hóa đơn
+“createdDate”: datetime? //Thời gian tạo
+“fromPurchaseDate”: datetime? //Từ ngày giao dịch
+“toPurchaseDate”: datetime? //Đến ngày giao dịch
+
+“IncludeSaleChannel”: Boolean //Có lấy dữ liệu SaleChannel không
+
+- Response:
+
+{
+
+“total”: int,
+“pageSize”: int,
+“data”: [{
+
+“id”: long //Id đặt hàng
+“code”: string //Mã đặt hàng
+“purchaseDate”: datetime // Ngày đặt hàng
+“branchId”: int, //Id chi nhánh
+“branchName”: string, //Tên chi nhánh
+“soldById”: long?,
+“soldByName”: string
+“customerId”: long?, // Id khách hàng
+“customerCode”: string, Mã khách hàng
+“customerName”: string, // Tên khách hàng
+“total”: decimal, // Khách cần trả
+“totalPayment”: decimal, //Khách đã trả
+“status”: int, // trạng thái hóa đơn
+“statusValue”: string, // trạng thái đơn đặt hàng bằng chữ
+“usingCod”: boolean,
+“createdDate”: datetime, //Ngày tạo
+“modifiedDate”: datetime, //Ngày cập nhật
+
+"totalTax": decimal?,
+
+"isApplyTaxReduction": true/false ( trạng thái áp dụng giảm thuế của giao dịch)
+
+“payments” :[{
+
+“id”: long,
+“code”: string,
+“amount”: decimal,
+“method”: string”,
+“status”: byte?,
+
+“statusValue”: string,
+“transDate”: datetime,
+“bankAccount”: string,
+“accountId”: int?
+
+}],
+
+"invoiceOrderSurcharges": [        {
+
+"id": long,
+"invoiceId":long?,
+"surchargeId": long?,
+"surchargeName": string,
+"surValue": decimal?,
+"price": decimal?,
+"createdDate": DateTime
+
+}
+
+],
+
+“invoiceDetails” :{
+
+“productId”: long, // Id hàng hóa
+“productCode”: string,
+“productName”: string, //Tên hàng hóa
+(bao gồm thuộc tính và đơn vị tính)
+“quantity”: double, // Số lượng hàng hóa
+“price”: decimal, //Giá trị
+“discountRatio”: double?, // Giảm giá trên sản phẩm theo %
+“discount”: decimal?, // Giảm giá trên sản phẩm theo tiền
+“note”: string // Ghi chú hàng hóa
+"serialNumbers": string, // Danh sách imei
+"productBatchExpire": {
+
+"id": long, // Id lô
+"productId" long, // ID sản phẩm
+"batchName": string, // Tên
+"fullNameVirgule": string, // Tên đầy đủ
+"createdDate": DateTime, // Ngày tạo lô
+"expireDate": DateTime // Ngày hết hạn lô
+
+}
+
+"invoiceDetailTaxs": [
+
+{
+
+"id": "int",
+
+"detailId": "long",
+
+"detailTax": "decimal?",
+
+"taxId": "int",
+
+"name": "string",
+
+"value": "decimal?",
+
+"priceAfterTax": decimal?, //Giá sau thuế
+
+"discountAfterTax": decimal?, //Giảm giá sau thuế
+
+"discountByPromotionAfterTax": decimal?, //Giảm giá khuyến mại sau thuế
+
+"allocationDiscountAfterTax": decimal? //Phân bổ giảm giá sau thuế
+
+"isApplyTaxReduction": true/false ( trạng thái áp dụng giảm thuế của HH)
+
+}
+
+]
+
+}
+
+],
+
+“SaleChannel”:{
+
+“IsNotDelete”: bool,
+“RetailerId”: long,
+“Position”: int,
+“IsActivate”: bool,
+“CreatedBy”: long,
+“CreatedDate”: datetime,
+“Id”: long,
+“Name”: string
+
+},// Để lấy thông tin SaleChannel thì phải truyền thêm
+
+//SaleChannel=true
+
+“invoiceDelivery”:{
+
+“deliveryCode”: string,
+“type”: byte?,
+
+“status”: byte, (1: Chờ xử lý, 2: Đang giao hàng,3: Giao thành công, 4:Đang chuyển hoàn, 5:Đã chuyển hoàn, 6:Đã hủy, 7: Đang lấy hàng, 8:Chờ lấy lại, 9:Đã lấy hàng, 10:Chờ giao lại, 11:Chờ chuyển hàng, 12:Chờ chuyển hoàn lại) //trạng thái vận đơn
+
+“statusValue”: string,
+“price”: Decimal?,
+“receiver”: string,
+“contactNumber”: string,
+“address”: string,
+“locationId”: int?,
+“locationName”: string,
+“usingPriceCod”: bool, //Thu hộ tiền
+“priceCodPayment”: decimal, //Số tiền thu hộ
+“weight”: double?,
+“length”:  double?,
+“width”:  double?,
+“height”: double?,
+“partnerDeliveryId”: long?,
+“partnerDelivery”:{
+
+“code”: string,
+“name”: string,
+“address”: string,
+“contactNumber”: string,
+“email”: string
+
+}
+
+}
+
+}]
+
+}
+
+ 
+
+2.12.2. Lấy chi tiết hóa đơn
+- Mục đích sử dụng: Trả về thông tin chi tiết của hóa đơn theo ID, theo Code
+
+- Phương thức và URL:
+
+Theo Id : GET https://public.kiotapi.com/invoices/ {id}
+Theo Code : GET https://public.kiotapi.com/invoices/code/ {code}
+- Request: Sử dụng hàm GET với tham số:
+
+“id”: long // ID của hóa đơn
+"code”: string // Mã của hóa đơn
+
+- Response:
+
+{
+
+“id”: long //Id hóa đơn
+“code”: string //Mã hóa đơn
+“orderCode”: string //Mã đơn đặt hàng
+“purchaseDate”: datetime // Ngày hóa đơn
+“branchId”: int, //Id chi nhánh
+“branchName”: string, //Tên chi nhánh
+“soldById”: long?,
+“soldByName”: string
+
+“customerId”: long?, // Id khách hàng
+“customerCode”: string, //Mã khách hàng
+“customerName”: string, // Tên khách hàng
+“total”: decimal, // Khách cần trả
+“totalPayment”: decimal, //Khách đã trả
+“status”: int, // trạng thái đơn hóa đơn
+“statusValue”: string, // trạng thái đơn hóa đơn bằng chữ
+“description”: string, // ghi chú
+
+“usingCod”: boolean,
+“createdDate”: datetime, //Ngày tạo
+“modifiedDate”: datetime, //Ngày cập nhật
+
+"totalTax": decimal?,
+
+"isApplyTaxReduction": true/false ( trạng thái áp dụng giảm thuế của giao dịch)
+“payments” :[{
+
+“id”: long,
+“code”: string,
+“amount”: decimal,
+“method”: string,
+“status”: byte?,
+“statusValue”: string,
+“transDate”: datetime,
+“bankAccount”: string,
+“accountId”: int?
+
+}],
+
+"invoiceOrderSurcharges": [                      
+
+{
+"id": long,
+"invoiceId":long?,
+"surchargeId": long?,
+"surchargeName": string,
+"surValue": decimal?,
+"price": decimal?,
+"createdDate": DateTime
+
+}
+
+],
+
+“invoiceDetails” :{
+
+“productId”: long, // Id hàng hóa
+“productCode”: string,
+“productName”: string, //Tên hàng hóa (bao gồm thuộc tính và đơn vị tính)
+
+“quantity”: double, // Số lượng hàng hóa
+“price”: decimal, //Giá trị
+“discountRatio”: double?, // Giảm giá trên sản phẩm theo %
+“discount”: decimal?, // Giảm giá trên sản phẩm theo tiền
+“note”: string // Ghi chú hàng hóa
+"serialNumbers": string, // Danh sách imei
+"productBatchExpire": {
+
+"id": long, // Id lô
+
+"productId" long, // ID sản phẩm
+"batchName": string, // Tên
+"fullNameVirgule": string, // Tên đầy đủ
+"createdDate": DateTime, // Ngày tạo lô
+"expireDate": DateTime // Ngày hết hạn lô
+
+}
+
+"invoiceDetailTaxs": [
+
+{
+
+          "taxId": "int",  // ID thuế
+
+           "detailTax": "decimal?",   // Tiền thuế
+
+"taxName": "string",   // Tên thuế
+
+                      "taxValue": "decimal?",   // Tỷ lệ thuế
+
+                      "taxAmount": "decimal?",   // Tiền thuế
+
+"taxRate": "decimal?",    // Tỷ lệ thuế (có thể mapping từ taxValue)
+
+"priceAfterTax": "decimal?",   // Giá sau thuế
+
+"discountAfterTax": "decimal?",      // Giảm giá sau thuế
+
+"discountByPromotionAfterTax": "decimal?", // Giảm giá do khuyến mãi sau thuế
+
+"allocationDiscountAfterTax": "decimal?",  // Giảm giá phân bổ sau thuế
+
+"subTotalAfterTax": "decimal?"   // Thành tiền sau thuế
+
+"isApplyTaxReduction": true/false ( trạng thái áp dụng giảm thuế của HH)
+
+                  }
+
+           ],
+
+          // Thông tin hàng hóa thành phần trong đơn nếu bán hàng combo
+
+"comboItems": [
+
+{
+
+        "productId": long, // Id hàng thành phần
+
+        "productCode": "string", // Mã hàng thành phần
+
+        "productName": "string", // Tên hàng thành phần
+
+        "productType": "byte", // Loại hàng thành phần
+
+        "quantity": "double",  //  Số lượng hàng thành phần (chưa nhân với số lượng hàng combo trong InvoiceDetail)
+
+        "price":"decimal", // Đơn giá trước thuế
+
+        "priceAfterTax": "decimal?", // Đơn giá đã bao gồm thuế
+
+        "discount":"decimal?", // Tiền giảm giá trước thuế
+
+        "discountAfterTax":"decimal?", // Tiền giảm giá (đã bao gồm thuế)
+
+        "allocationDiscount":"decimal?", // Tiền giảm giá trên đơn phân bổ vào chi tiết hàng tp
+
+        "allocationDiscountAfterTax":"decimal?", // Tiền giảm giá trên đơn phân bổ vào chi tiết hàng tp (đã bao gồm thuế)
+
+        "priceAfterTax": "decimal?",
+
+        "subTotal": "decimal?",  // Thành tiền hàng thành phần (chưa bao gồm thuế)
+
+        "subTotalAfterTax": "decimal?", Thành tiền hàng thành phần (đã bao gồm thuế)
+
+        "taxAmount": "decimal?", // Tiền thuế
+
+        "taxRate": "decimal?" // Tỉ lệ tính thuế của hàng thành phần trong đơn
+
+}
+
+       ]
+
+    }
+
+],
+
+“invoiceDelivery”:{
+
+“deliveryCode”: string,
+“type”: byte?,
+
+“status”: byte, (1: chưa giao hàng, 2: đang giao hàng, 3: đã giao hàng, 4: đang chuyển hoàn, 5 đã chuyển hoàn, 6: đã hủy) //trạng thái vận đơn
+
+“statusValue”: string,
+“price”: Decimal?,
+“receiver”: string,
+“contactNumber”: string,
+“address”: string,
+“locationId”: int?,
+“locationName”: string,
+“usingPriceCod”: bool, //Thu hộ tiền
+“priceCodPayment”: decimal, //Số tiền thu hộ
+“weight”: double?,
+“length”:  double?,
+“width”:  double?,
+“height”: double?,
+“partnerDeliveryId”: long?,
+“partnerDelivery”:{
+
+“code”: string,
+“name”: string,
+“address”: string,
+“contactNumber”: string,
+“email”: string
+
+},
+
+“SaleChannel”:{
+
+“IsNotDelete”: bool,
+“RetailerId”: long,
+“Position”: int,
+“IsActivate”: bool,
+“CreatedBy”: long,
+“CreatedDate”: datetime,
+“Id”: long,
+“Name”: string
+
+}
+
+// Thông tin các voucher được thanh toán trên đơn
+
+   "vouchers": [
+
+       {
+
+           "code": "string", // Mã voucher
+
+           "value": "decimal" // Giá trị voucher
+
+       }
+
+   ],
+
+// Thông tin coupon được thanh toán trên đơn
+
+   "coupon": {
+
+       "code": "string", // Mã coupon
+
+       "ratio": "decimal?", // Tỷ lệ chiết khấu coupon (%)
+
+       "value": "decimal" // Giá trị chiết khấu coupon
+
+}
+
+}
+
+2.15.1. Lấy danh sách nhập hàng
+- Mục đích sử dụng: Trả về danh sách nhập hàng
+
+- Phương thức và URL: GET https://public.kiotapi.com/purchaseorders
+
+- Request: Sử dụng hàm GET với tham số sau:
+
+“branchIds”: int[], optional // ID chi nhánh
+“status”: int[], optional // Tình trạng đặt hàng
+“includePayment”: Boolean, // có lấy thông tin thanh toán
+“includeOrderDelivery”: Boolean,
+
+"fromPurchaseDate": "date", optinal // từ ngày nhập hàng
+
+"toPurchaseDate": "date", optinal // đến ngày nhập hàng
+“pageSize”: int?, // số items trong 1 trang, mặc định 20 items, tối đa 100 items
+
+"TaxIds": int[], optional // ID thuế
+
+- Response:
+
+“total”: int, “pageSize”: int, “data”: [{
+
+“id”: long //Id phiếu
+“code”: string //Mã phiếu
+“branchId”: int, //Id chi nhánh
+“branchName”: string, //Tên chi nhánh
+“purchaseDate”: datetime, // Ngày nhập hàng
+“discountRatio”: long // Giảm giá phần trăm
+“total”: int, // Giá trị nhập hàng “supplierId”: long, //Id nhà cung cấp
+“supplierName”: string, // Tên nhà cung cấp
+“supplierCode”: string, // Mã nhà cung cấp
+“partnerType”: string, // Người nộp/nhận
+“purchaseById”: long?, // Id người nhập
+“purchaseName”: int, // tên người nhập
+
+"totalTax": "decimal?", // Tổng thuế
+“purchaseOrderDetails” :[{
+
+“productId”: long, // Id hàng hóa
+“ProductCode”: string, // mã hàng hóa
+“productName”: string, // Tên hàng hóa
+“quantity”: double, // Số lượng hàng hóa
+“price”: decimal, //Giá trị
+“discount”: string,// Giảm giá
+"serialNumbers": string, // Danh sách imei
+"productBatchExpire": {
+
+"id": long, // Id lô
+"productId" long, // ID sản phẩm
+"batchName": string, // Tên
+"fullNameVirgule": string, // Tên đầy đủ
+"createdDate": DateTime, // Ngày tạo lô
+"expireDate": DateTime // Ngày hết hạn lô
+
+}
+
+"purchaseOrderDetailTaxes": [
+
+{
+
+"id": "int",
+
+"detailId": "long", // ID chi tiết nhập hàng
+
+"retailerId": "int", // ID gian hàng
+
+"taxId": "int", // ID thuế
+
+"detailTax": "decimal?" // Giá trị thuế
+
+}
+
+]
+
+}
+
+]// Thông tin nhập hàng chi tiết
+
+}
+
+]
+
+}
+
+2.15.2. Lấy chi tiết nhập hàng
+- Mục đích sử dụng: Trả lại chi tiết của một sản phẩm cụ thể theo ID
+
+- Phương thức và URL: GET https://public.kiotapi.com/purchaseorders/{id}
+
+- Request: Sử dụng hàm GET với tham số:
+
+“id”: long // ID của của nhập hàng
+
+- Response:
+
+{
+
+“id”: long //Id phiếu
+“retailerId”: long // Id shope
+“code”: string //Mã phiếu
+“branchId”: int, //Id chi nhánh
+“branchName”: string, //Tên chi nhánh
+“purchaseDate”: datetime, // Ngày nhập hàng
+“discountRatio”: long // Giảm giá phần trăm
+“total”: int, // Giá trị nhập hàng “supplierId”: long, //Id nhà cung cấp
+“supplierName”: string, // Tên nhà cung cấp
+“supplierCode”: string, // Mã nhà cung cấp
+
+“partnerType”: string, // Người nộp/nhận
+“purchaseById”: long?, // Id người nhập
+“purchaseName”: int, // tên người nhập
+
+"totalTax": "decimal?", // Tổng thuế
+“purchaseOrderDetails”: [
+
+{
+
+“productId”: long, // Id hàng hóa
+“ProductCode”: string, // mã hàng hóa
+“productName”: string, // Tên hàng hóa
+“quantity”: double, // Số lượng hàng hóa
+“price”: decimal, //Giá trị
+“discount”: string,// Giảm giá
+"serialNumbers": string, // Danh sách imei
+"productBatchExpire": {
+
+"id": long, // Id lô
+"productId" long, // ID sản phẩm
+"batchName": string, // Tên
+"fullNameVirgule": string, // Tên đầy đủ
+"createdDate": DateTime, // Ngày tạo lô
+"expireDate": DateTime // Ngày hết hạn lô
+
+},
+
+"purchaseOrderDetailTaxes": [
+
+{
+
+"id": "int",
+
+"detailId": "long", // ID chi tiết nhập hàng
+
+"retailerId": "int", // ID gian hàng
+
+"taxId": "int", // ID thuế
+
+"detailTax": "decimal?" // Giá trị thuế
+
+}
+
+]
+
+}
+
+]// Thông tin nhập hàng chi tiết
+
+“payments” :[
+
+{
+
+“id”: long, // Id thanh toán
+“code”: string, // mã thanh toán
+“method”: string, // phương thức thanh toán
+“status”: int, // trạng thái
+“statusValue”: string, //tên trạng thái
+“transDate”: DateTime,// ngày Thanh toán
+
+}
+
+]// Thông tin thanh toán
+
+}
+
+2.16.1. Lấy danh sách chuyển hàng
+- Mục đích sử dụng: Trả về danh sách phiếu chuyển hàng.
+
+- Phương thức và URL: GET https://public.kiotapi.com/transfers
+
+- Request: Sử dụng hàm GET với tham số
+
+{
+
+“toBranchIds”: int[], optional // IDs chi nhánh nhận
+“fromBranchIds”: int[], optional // IDs chi nhánh chuyển
+“status”: int[], optional // Tình trạng phiếu chuyển
+
+“pageSize”: int?, // số items trong 1 trang, mặc định 20 items, tối đa 100 items
+
+                “currentItem”: int?, // Lấy dữ liệu từ bản ghi currentItem,
+
+                “fromReceivedDate”: DateTime?, // Từ thời gian nhận chuyển hàng,
+
+                “toReceivedDate”: DateTime?, // Đến thời gian nhận chuyển hàng,
+
+                “fromTransferDate”: DateTime?, // Từ thời gian chuyển hàng,
+
+                “toTransferDate”: DateTime?, // Đến thời gian chuyển hàng
+
+}
+
+- Respones:
+
+{
+
+“total”: int,
+“pageSize”: int,
+“data”: [{
+
+“id”: long //Id phiếu
+“code”: string //Mã phiếu
+
+“fromBranchId”: int, //Id chi nhánh chuyển
+“toBranchId”: int, // Id chi nhánh nhận
+“status”: int, //trạng thái phiếu chuyển
+“retailerId”: long, // Id gian hàng
+“description”: string, // ghi chú
+“transferDetails” :[{
+
+“productId”: long, // Id hàng hóa
+“ProductCode”: string, // mã hàng hóa
+
+“sendQuantity”: double, // Số lượng hàng hóa chuyển
+“recieveQuantity”: double, // Số lượng hàng hóa nhận
+“price”: decimal, //Giá trị
+
+“sendPrice”: decimal,// giá chuyển
+"receivePrice": decimal, // giá nhận
+
+}]// Thông tin chuyển hàng chi tiết
+
+}]
+
+}
+
+2.16.2. Lấy chi tiết chuyển hàng
+- Mục đích sử dụng: Trả lại chi tiết của một phiếu chuyển hàng cụ thể theo ID
+
+- Phương thức và URL:
+
+Theo Id : GET https://public.kiotapi.com/transfers/{id}
+
+- Request: Sử dụng hàm GET với tham số: “id”: long // ID của phiếu chuyển hàng
+
+- Response
+
+{
+
+"id": long, //ID phiếu chuyển hàng
+"code": string, //Mã phiếu chuyển hàng
+
+"status": int, // Trạng thái phiếu chuyển hàng
+"transferredDate": datetime, // Ngày chuyển
+"receivedDate": datetime, // Ngày nhận
+"createdById": long, // ID người tạo
+"createdByName": string, //Tên người tạo
+"fromBranchId": long, // ID chi nhánh nguồn
+"fromBranchName": string, // Tên chi nhánh nguồn
+"toBranchId": long, // ID chi nhánh đích
+"toBranchName": string, //Tên chi nhánh đích
+"noteBySource": string, // Ghi chú nguồn
+"noteByDestination": string, // ghi chú đích
+"details": [
+
+{
+
+"id": long, //ID chi tiết phiếu chuyển hàng
+"productId": long, // ID sản phẩm
+"productCode": string, // Mã sản phẩm
+"productName": string, // Tên sản phẩm
+
+"transferredQuantity": int, // Số lượng sản phẩm
+"price": decimal, // Đơn giá sản phẩm
+"totalTransfer": decimal, // Tổng tiền chuyển
+
+"totalReceive": decimal // Tổng tiền nhận
+
+}
+
+]
+
+}
+
+2.19. Trả hàng
+Mô tả chi tiết cho các API hỗ trợ Trả hàng như sau:
+
+2.19.1. Lấy danh sách trả hàng
+- Mục đích sử dụng: Trả về danh sách trả hàng theo cửa hàng đã được xác nhận
+
+- Phương thức và URL: GET https://public.kiotapi.com/returns
+
+- Request: Sử dụng hàm GET với tham số:
+
+{
+
+        “orderBy”: string, optional //Sắp xếp dữ liệu theo trường orderBy (ví dụ: orderBy=Name)
+        “lastModifiedFrom”: datetime? // thời gian cập nhật
+        “pageSize”: int, // số items trong 1 trang, mặc định 20 items, tối đa 100 items 
+        “currentItem”: int, // lấy dữ liệu từ bản ghi currentItem
+        “includePayment”: Boolean, // có lấy thông tin danh sách thanh toán?
+        “orderDirection”: string, optional 
+        Nếu có "OrderDirection", chọn sắp xếp kết quả về theo: 
+        •       ASC (Mặc định)
+        •       DESC
+}
+- Response:
+
+{
+
+        "total": int,
+        "pageSize": int, // số items trong 1 trang, mặc định 20 items, tối đa 100 items
+        "data": [
+               {
+                       "id": long, //Id trả hàng
+                       "code": string, //Mã trả hàng
+                       "invoiceId": long?, //Id hóa đơn
+                       "returnDate": datetime, // Ngày trả hàng
+                       "branchId": int, //Id chi nhánh
+                       "branchName": string, //Tên chi nhánh
+                       "receivedById": long, //Id người nhận trả
+                       "soldByName": string, // Tên người bán hàng
+                       "customerId": long?, // Id khách hàng
+                       "customerCode": string, //Mã khách hàng
+                       "customerName": string, // Tên khách hàng
+                       "returnTotal": decimal, // Tổng tiền trả hàng
+                       "totalPayment": decimal, //Tổng tiền khách trả
+                       "status": int, // trạng thái phiếu trả hàng
+                       "statusValue": string, // trạng thái đơn trả hàng bằng chữ
+                       "createdDate": datetime, //Ngày tạo
+                       "modifiedDate": datetime, //Ngày cập nhật
+                       "totalTax": decimal?, // tổng thuế
+                       "pricingMode": decimal?, // Mode thuế
+                       "discountAfterTax": decimal?, // giảm giá sau thuế
+                       "payments": [
+                               {
+                                      "id": long,
+                                      "code": string,
+                                      "amount": decimal,
+                                      "method": string,
+                                      "status": byte?,
+                                      "statusValue": string,
+                                      "transDate": datetime,
+                                      "bankAccount": string,
+                                      "accountId": int?,
+                                      "description": string
+                               }
+                       ],
+                       "returnDetails": [
+                               {
+                                      "productId": long, // Id hàng hóa
+                                      "productCode": string, // Mã hàng hóa
+                                      "productName": string, //Tên hàng hóa (bao gồm thuộc tính và đơn vị tính)
+                                      "quantity": double, // Số lượng hàng hóa
+                                      "price": decimal, //Giá trị                   
+                                      "note": string, // Ghi chú hàng hóa
+                                      "usePoint": bool?, // Có dùng tích điểm hay không
+                                      "subTotal": decimal, // Tổng tiền hàng
+                                      "AllocationDiscount": decimal?, // giảm giá phân bổ
+                                      "returnDetailTaxs": [
+                        {
+                            "id": int,
+                            "detailId": long,
+                            "retailerId": int,
+                            "taxId": int,
+                            "detailTax": decimal?,
+                            "taxName": string,
+                            "taxValue": decimal?,
+                            "PriceAfterTax": decimal?, // giá bán sau thuế
+                            "AllocationDiscountAfterTax": decimal?, // giảm giá phân bổ sau thuế
+                        }
+                    ]
+                               }
+                       ]
+               }
+        ]
+}
+2.19.2. Lấy chi tiết phiếu trả hàng
+- Mục đích sử dụng: Trả về thông tin chi tiết của phiếu trả hàng theo ID, theo Code
+
+- Phương thức và URL:
+
+Theo Id : GET https://public.kiotapi.com/returns/ {id}
+
+Theo Code : GET https://public.kiotapi.com/returns/code/ {code}
+
+- Request: Sử dụng hàm GET với tham số:
+
+{
+
+        “id”: long // ID của trả hàng
+
+        “code”: string // Mã của trả hàng
+
+}
+
+- Response:
+
+{
+
+        "id": long, //Id trả hàng
+        "code": string, //Mã trả hàng
+        "invoiceId": long?, //Id hóa đơn
+        "returnDate": datetime, // Ngày trả hàng
+        "branchId": int, //Id chi nhánh
+        "branchName": string, //Tên chi nhánh
+        "receivedById": long, //Id người nhận trả
+        "soldByName": string, // Tên người bán hàng
+        "customerId": long?, // Id khách hàng
+        "customerCode": string, Mã khách hàng
+        "customerName": string, // Tên khách hàng
+        "returnTotal": decimal, // Tổng tiền trả hàng
+        "returnDiscount": decimal?, // Giảm giá trả hàng
+        "returnFee": decimal?, // Phí trả hàng
+        "totalPayment": decimal, //Tổng tiền khách trả
+        "status": int, // trạng thái phiếu trả hàng
+        "statusValue": string, // trạng thái đơn đặt hàng bằng chữ
+        "createdDate": datetime, //Ngày tạo
+        "modifiedDate": datetime, //Ngày cập nhật
+        "totalTax": decimal?, // tổng thuế
+        "pricingMode": decimal?, // Mode thuế
+        "discountAfterTax": decimal?, // giảm giá sau thuế
+        "payments": [
+               {
+                       "id": long,
+                       "code": string,
+                       "amount": decimal,
+                       "method": string,
+                       "status": byte?,
+                       "statusValue": string,
+                       "transDate": datetime,
+                       "bankAccount": string,
+                       "accountId": int?,
+                       "description": string
+               }
+        ],
+        "returnDetails": [
+               {
+                       "productId": long, // Id hàng hóa
+                       "productCode": string, // Mã hàng hóa
+                       "productName": string, //Tên hàng hóa (bao gồm thuộc tính và đơn vị tính)
+                       "quantity": double, // Số lượng hàng hóa
+                       "price": decimal, //Giá trị                   
+                       "note": string, // Ghi chú hàng hóa
+                       "usePoint": bool?, // Có dùng tích điểm hay không
+                       "subTotal": decimal, // Tổng tiền hàng
+                       "AllocationDiscount": decimal?, // giảm giá phân bổ
+                       "returnDetailTaxs": [
+                               {
+                                      "id": int,
+                                      "detailId": long,
+                                      "retailerId": int,
+                                      "taxId": int,
+                                      "detailTax": decimal?,
+                                      "taxName": string,
+                                      "taxValue": decimal?,// Tỷ lệ thuế
+                                      "taxAmount": "decimal?", // Tiền thuế
+
+                   "taxRate": "decimal?", // Tỷ lệ thuế (có thể mapping từ taxValue)
+                                      "PriceAfterTax": decimal?, // giá bán sau thuế
+                                      "AllocationDiscountAfterTax": decimal?, // giảm giá phân bổ sau thuế
+    "subTotalAfterTax": decimal?, // Tổng tiền hàng sau thuế
+
+                               }
+                       ]
+                        "comboItems": [
+
+                                         {
+
+                                               "productId": long, // Id hàng thành phần
+
+                                               "productCode": "string", // Mã hàng thành phần
+
+                                               "productName": "string", // Tên hàng thành phần
+
+                                               "productType": "byte", // Loại hàng thành phần
+
+                                               "quantity": "double", // Số lượng hàng thành phần (chưa nhân với số lượng hàng combo trong ReturnDetail)
+
+  "price":"decimal", // Đơn giá trước thuế
+
+                                               "priceAfterTax": "decimal?", // Đơn giá đã bao gồm thuế
+
+                                               "subTotal": "decimal?", // Thành tiền hàng thành phần (chưa bao gồm thuế)
+
+                                               "subTotalAfterTax": "decimal?", Thành tiền hàng thành phần (đã bao gồm thuế)
+
+                                               "allocationDiscount": decimal?, // giảm giá phân bổ
+
+                                               "allocationDiscountAfterTax": "decimal?", // Giảm giá phân bổ sau thuế
+
+                                               "taxAmount": "decimal?", // Tiền thuế
+
+                                               "taxRate": "decimal?" // Tỉ lệ tính thuế của hàng thành phần trong đơn
+
+                                       }
+
+                             }
+
+        ]
+}
