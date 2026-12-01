@@ -51,6 +51,28 @@ export const kiotvietSyncSchema = z
   });
 export type KiotVietSyncInput = z.infer<typeof kiotvietSyncSchema>;
 
+const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** Backfill lịch sử hóa đơn theo từng tháng (YYYY-MM). */
+export const kiotvietBackfillSchema = z
+  .object({
+    fromMonth: z.string().trim().regex(monthPattern, "Tháng phải có định dạng YYYY-MM").optional(),
+    toMonth: z.string().trim().regex(monthPattern, "Tháng phải có định dạng YYYY-MM").optional(),
+    /** Tải lại cả những tháng đã hoàn tất. */
+    force: z.boolean().optional().default(false),
+  })
+  .refine(value => !value.fromMonth || !value.toMonth || value.fromMonth <= value.toMonth, {
+    path: ["toMonth"],
+    message: "Tháng kết thúc phải từ tháng bắt đầu trở đi",
+  });
+export type KiotVietBackfillInput = z.infer<typeof kiotvietBackfillSchema>;
+
+export const kiotvietBackfillQuerySchema = z.object({
+  fromMonth: z.string().trim().regex(monthPattern, "Tháng phải có định dạng YYYY-MM").optional(),
+  toMonth: z.string().trim().regex(monthPattern, "Tháng phải có định dạng YYYY-MM").optional(),
+});
+export type KiotVietBackfillQuery = z.infer<typeof kiotvietBackfillQuerySchema>;
+
 const optionalStatus = z.preprocess(
   value => (value === "" || value === null || value === undefined ? undefined : value),
   z.union([z.coerce.number(), z.string().trim().max(50)]).optional(),

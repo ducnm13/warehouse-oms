@@ -73,6 +73,24 @@ type SyncOverview = {
 
 type SyncTotals = { fetched: number; processed: number; failed: number };
 
+type BackfillMonth = {
+	month: string;
+	dbCount: number;
+	status: string;
+	fetched: number;
+	processed: number;
+	failed: number;
+	message: string | null;
+	finishedAt: string | null;
+};
+
+type BackfillStatus = {
+	running: boolean;
+	resource: string;
+	months: BackfillMonth[];
+	summary: { months: number; done: number; pending: number; dbCount: number };
+};
+
 const WEBHOOK_EVENTS = [
 	"customer.update",
 	"customer.delete",
@@ -238,6 +256,7 @@ export default function KiotVietWorkspace() {
 			{tab === "finance" ? (
 				<div className="space-y-5">
 					<SyncMonitor canManage={canManage} />
+					<InvoiceBackfillPanel canManage={canManage} />
 					<WebhookQrPanel
 						canManage={canManage}
 						qrSupported={resourcesByKey.get("qrTransactions")?.supported ?? true}
@@ -506,6 +525,154 @@ function SyncMonitor({ canManage }: { canManage: boolean }) {
 				</div>
 			</ReportCard>
 		</div>
+	);
+}
+
+function InvoiceBackfillPanel({ canManage }: { canManage: boolean }) {
+	const queryClient = useQueryClient();
+	const defaultRange = useMemo(() => {
+		const now = new Date();
+		const start = new Date(now.getFullYear(), now.getMonth() - 23, 1);
+		return {
+			from: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}`,
+			to: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`,
+		};
+	}, []);
+	const [fromMonth, setFromMonth] = useState(defaultRange.from);
+	const [toMonth, setToMonth] = useState(defaultRange.to);
+
+	const status = useQuery({
+		queryKey: ["kiotviet-backfill-status", fromMonth, toMonth],
+		queryFn: () =>
+			apiV1<BackfillStatus>(
+				`/api/v1/kiotviet/backfill-status?fromMonth=${encodeURIComponent(fromMonth)}&toMonth=${encodeURIComponent(toMonth)}`,
+			),
+		refetchInterval: query => (query.state.data?.data?.running ? 15_000 : 60_000),
+	});
+
+	const start = useMutation({
+		mutationFn: (force: boolean) =>
+			apiV1<{ started: boolean; fromMonth: string; toMonth: string }>("/api/v1/kiotviet/backfill", {
+				method: "POST",
+				body: JSON.stringify({ fromMonth, toMonth, force }),
+			}),
+		onSuccess: response => {
+			toast.success(response.message || "Đã bắt đầu backfill hóa đơn");
+			queryClient.invalidateQueries({ queryKey: ["kiotviet-backfill-status"] });
+			queryClient.invalidateQueries({ queryKey: ["kiotviet-sync-overview"] });
+		},
+		onError: (error: any) => toast.error(error?.message || "Không bắt đầu được backfill"),
+	});
+
+	const data = status.data?.data;
+	const running = Boolean(data?.running) || start.isPending;
+
+	return (
+		<ReportCard
+			title="Backfill hóa đơn theo tháng"
+			description="Tải lịch sử hóa đơn theo từng tháng (fromPurchaseDate/toPurchaseDate). Chạy nền, tự bỏ qua tháng đã xong và có thể chạy tiếp sau khi khởi động lại."
+			action={
+				<div className="flex flex-wrap items-end gap-2">
+					<label className="block">
+						<span className="mb-1 block text-[12px] font-semibold text-slate-500">Từ tháng</span>
+						<input type="month" value={fromMonth} onChange={event => setFromMonth(event.target.value)} />
+					</label>
+					<label className="block">
+						<span className="mb-1 block text-[12px] font-semibold text-slate-500">Đến tháng</span>
+						<input type="month" value={toMonth} onChange={event => setToMonth(event.target.value)} />
+					</label>
+					<button
+						type="button"
+						className="erp-btn erp-btn-primary"
+						onClick={() => start.mutate(false)}
+						disabled={!canManage || running}
+						title="Chỉ tải những tháng chưa hoàn tất"
+					>
+						<RefreshCw size={16} className={running ? "animate-spin" : ""} />
+						{running ? "Đang backfill..." : "Backfill tháng còn thiếu"}
+					</button>
+					<button
+						type="button"
+						className="erp-btn"
+						onClick={() => start.mutate(true)}
+						disabled={!canManage || running}
+						title="Tải lại cả những tháng đã hoàn tất"
+					>
+						Chạy lại tất cả
+					</button>
+				</div>
+			}
+		>
+			<div className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-[12.5px] text-slate-500">
+				<span>
+					Tổng số tháng: <b className="text-slate-700">{qty(data?.summary.months)}</b>
+				</span>
+				<span>
+					Đã xong: <b className="text-emerald-600">{qty(data?.summary.done)}</b>
+				</span>
+				<span>
+					Còn lại: <b className="text-amber-600">{qty(data?.summary.pending)}</b>
+				</span>
+				<span>
+					Hóa đơn trong DB: <b className="text-slate-700">{qty(data?.summary.dbCount)}</b>
+				</span>
+				{running ? <span className="font-semibold text-blue-600">Đang chạy nền…</span> : null}
+			</div>
+			<div className="max-h-[440px] overflow-auto">
+				<table className="erp-table">
+					<thead>
+						<tr>
+							<th>Tháng</th>
+							<th className="text-right">Hóa đơn trong DB</th>
+							<th>Trạng thái</th>
+							<th className="text-right">Đã tải</th>
+							<th className="text-right">Lỗi</th>
+							<th>Ghi chú</th>
+						</tr>
+					</thead>
+					{status.isLoading ? (
+						<tbody>
+							<tr>
+								<td colSpan={6} className="py-10 text-center text-slate-500">
+									Đang tải dữ liệu...
+								</td>
+							</tr>
+						</tbody>
+					) : !data?.months.length ? (
+						<tbody>
+							<tr>
+								<td colSpan={6} className="py-10 text-center text-slate-400">
+									Không có tháng nào trong khoảng đã chọn.
+								</td>
+							</tr>
+						</tbody>
+					) : (
+						<tbody>
+							{data.months.map(item => (
+								<tr key={item.month}>
+									<td className="font-semibold">{item.month}</td>
+									<td className="text-right">{qty(item.dbCount)}</td>
+									<td>
+										<span
+											className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusClass(
+												item.status,
+											)}`}
+										>
+											{item.status}
+										</span>
+									</td>
+									<td className="text-right">{qty(item.fetched)}</td>
+									<td className="text-right">{qty(item.failed)}</td>
+									<td className="max-w-[320px] truncate text-[11px] text-slate-400" title={item.message || ""}>
+										{item.message || "—"}
+									</td>
+								</tr>
+							))}
+						</tbody>
+					)}
+				</table>
+			</div>
+		</ReportCard>
 	);
 }
 

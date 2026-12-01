@@ -1,5 +1,7 @@
 import { Router } from "express";
 import {
+  kiotvietBackfillQuerySchema,
+  kiotvietBackfillSchema,
   kiotvietDashboardQuerySchema,
   kiotvietListQuerySchema,
   kiotvietSyncSchema,
@@ -53,6 +55,20 @@ kiotvietRouter.post(
   canManage,
   validateBody(kiotvietSyncSchema),
   asyncHandler(kiotvietController.syncResource),
+);
+
+/** Backfill lịch sử hóa đơn theo từng tháng (chạy nền). */
+kiotvietRouter.get(
+  "/backfill-status",
+  canView,
+  validateQuery(kiotvietBackfillQuerySchema),
+  asyncHandler(kiotvietController.backfillStatus),
+);
+kiotvietRouter.post(
+  "/backfill",
+  canManage,
+  validateBody(kiotvietBackfillSchema),
+  asyncHandler(kiotvietController.backfillInvoices),
 );
 
 // ---------------------------------------------------------------------------

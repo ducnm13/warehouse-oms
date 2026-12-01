@@ -10,7 +10,14 @@ import { isKiotVietConfigured } from "./kiotviet.client";
 import { getDashboard, getSyncState, listBranches, runInvoiceSync } from "./kiotviet.service";
 import { RESOURCE_HANDLERS } from "./kiotviet.resources";
 import { RESOURCE_QUERIES, type KiotVietQueryDefinition } from "./kiotviet.query";
-import { getSyncOverview, runFullSync, runResourceSync } from "./kiotviet.sync";
+import {
+  getInvoiceBackfillStatus,
+  getSyncOverview,
+  listMonthKeys,
+  runFullSync,
+  runInvoiceBackfill,
+  runResourceSync,
+} from "./kiotviet.sync";
 import {
   KIOTVIET_MODULE_GROUP_LABELS,
   KIOTVIET_RESOURCES,
@@ -45,6 +52,15 @@ function queryDefinition(resource: string): KiotVietQueryDefinition {
     throw new HttpError(404, "KIOTVIET_RESOURCE_NOT_FOUND", `Phân hệ KiotViet không hợp lệ: ${resource}`);
   }
   return definition;
+}
+
+/** Khoảng tháng mặc định cho backfill: 24 tháng gần nhất tính đến tháng hiện tại. */
+function resolveBackfillRange(input: { fromMonth?: string; toMonth?: string }) {
+  const now = new Date();
+  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const start = new Date(now.getFullYear(), now.getMonth() - 23, 1);
+  const defaultFrom = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}`;
+  return { fromMonth: input.fromMonth || defaultFrom, toMonth: input.toMonth || currentMonth };
 }
 
 function parseId(value: string, idType: KiotVietQueryDefinition["idType"]): bigint | number | string {
@@ -205,6 +221,35 @@ export const kiotvietController = {
 
   async syncOverview(_req: Request, res: Response) {
     res.json({ success: true, message: "OK", data: await getSyncOverview() });
+  },
+
+  /** Backfill lịch sử hóa đơn theo từng tháng, chạy nền. */
+  async backfillInvoices(req: Request, res: Response) {
+    const input = (req.body || {}) as { fromMonth?: string; toMonth?: string; force?: boolean };
+    const { fromMonth, toMonth } = resolveBackfillRange(input);
+    // Validate sớm để trả 400 thay vì lỗi trong tiến trình nền.
+    listMonthKeys(fromMonth, toMonth);
+
+    const started = startBackgroundSync("backfill:invoices", () =>
+      runInvoiceBackfill({ fromMonth, toMonth, force: Boolean(input.force) }),
+    );
+    res.status(started ? 202 : 409).json({
+      success: started,
+      message: started
+        ? `Đã bắt đầu backfill hóa đơn từ ${fromMonth} đến ${toMonth} ở chế độ nền`
+        : "Đang có tiến trình backfill hóa đơn chạy",
+      data: { started, fromMonth, toMonth },
+    });
+  },
+
+  async backfillStatus(req: Request, res: Response) {
+    const input = (req.query || {}) as { fromMonth?: string; toMonth?: string };
+    const { fromMonth, toMonth } = resolveBackfillRange(input);
+    res.json({
+      success: true,
+      message: "OK",
+      data: await getInvoiceBackfillStatus({ fromMonth, toMonth }),
+    });
   },
 
   /** Metadata 26 phân hệ cho Frontend dựng menu/workspace. */

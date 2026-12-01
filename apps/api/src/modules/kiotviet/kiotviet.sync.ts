@@ -184,7 +184,8 @@ async function runResourceSyncUnlocked(
       const params: Record<string, unknown> = {};
       if (handler.supportsLastModified) params.lastModifiedFrom = formatKiotVietDateTime(fromDate);
       if (handler.supportsLastModified && options.toDate) {
-        params.lastModifiedTo = formatKiotVietDateTime(options.toDate);
+        // KiotViet dùng `toDate` làm cận trên cho lastModifiedFrom.
+        params.toDate = formatKiotVietDateTime(options.toDate);
       }
       if (options.branchIds?.length) params.branchIds = options.branchIds;
       if (key === "products") params.includeInventory = true;
@@ -193,6 +194,7 @@ async function runResourceSyncUnlocked(
       // dữ liệu lớn (vd. 50k khách hàng) trong RAM.
       const summary = await kiotvietSdk.forEachPage<Record<string, any>>(definition.path, params, {
         maxPages: kiotvietConfig().maxPages,
+        orderBy: definition.orderBy,
         onPage: async (rows, meta) => {
           for (const raw of rows) await handleRow(raw);
           base.fetched += rows.length;
@@ -316,6 +318,304 @@ export async function runFullSync(options: KiotVietSyncRunOptions = {}) {
     { processed: 0, failed: 0, fetched: 0 },
   );
   return { results, totals };
+}
+
+// ---------------------------------------------------------------------------
+// Backfill lịch sử theo từng tháng
+// ---------------------------------------------------------------------------
+
+export type KiotVietBackfillMonthResult = {
+  month: string;
+  status: "SUCCESS" | "PARTIAL" | "ERROR" | "SKIPPED";
+  fetched: number;
+  processed: number;
+  failed: number;
+  durationMs: number;
+  error?: string;
+};
+
+export type KiotVietBackfillMonthView = {
+  month: string;
+  /** Số bản ghi hiện có trong DB thuộc tháng này. */
+  dbCount: number;
+  status: string;
+  fetched: number;
+  processed: number;
+  failed: number;
+  message: string | null;
+  finishedAt: string | null;
+};
+
+const MONTH_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/;
+
+function parseMonth(month: string): { year: number; month: number } {
+  const match = MONTH_PATTERN.exec(month);
+  if (!match) throw new HttpError(400, "INVALID_MONTH", "Tháng phải có định dạng YYYY-MM");
+  return { year: Number(match[1]), month: Number(match[2]) };
+}
+
+/** Danh sách tháng YYYY-MM trong khoảng [fromMonth, toMonth]. */
+export function listMonthKeys(fromMonth: string, toMonth: string): string[] {
+  const start = parseMonth(fromMonth);
+  const end = parseMonth(toMonth);
+  const startIndex = start.year * 12 + (start.month - 1);
+  const endIndex = end.year * 12 + (end.month - 1);
+  if (endIndex < startIndex) {
+    throw new HttpError(400, "INVALID_MONTH_RANGE", "Tháng kết thúc phải từ tháng bắt đầu trở đi");
+  }
+  const months: string[] = [];
+  for (let index = startIndex; index <= endIndex; index += 1) {
+    const year = Math.floor(index / 12);
+    const month = (index % 12) + 1;
+    months.push(`${year}-${String(month).padStart(2, "0")}`);
+  }
+  return months;
+}
+
+function monthBounds(month: string): { from: Date; to: Date } {
+  const { year, month: monthNumber } = parseMonth(month);
+  return {
+    from: new Date(year, monthNumber - 1, 1, 0, 0, 0, 0),
+    // KiotViet tính trọn ngày của toPurchaseDate nên dùng ngày cuối tháng.
+    to: new Date(year, monthNumber, 0, 23, 59, 59, 0),
+  };
+}
+
+function backfillPrefix(key: KiotVietResourceKey) {
+  return `backfill:${key}:`;
+}
+
+let invoiceBackfillRunning = false;
+
+export function isInvoiceBackfillRunning() {
+  return invoiceBackfillRunning;
+}
+
+async function runBackfillMonth(
+  key: KiotVietResourceKey,
+  month: string,
+): Promise<KiotVietBackfillMonthResult> {
+  const definition = KIOTVIET_RESOURCES[key];
+  const handler = RESOURCE_HANDLERS[key];
+  const startedAt = new Date();
+  const log = await prisma.kv_sync_logs.create({
+    data: {
+      syncKey: `${backfillPrefix(key)}${month}`,
+      resource: key,
+      status: "RUNNING",
+      message: `Backfill tháng ${month}`,
+      startedAt,
+    },
+  });
+
+  if (definition.supported === false || !definition.capabilities.includes("list")) {
+    const message = "Phân hệ không hỗ trợ tải danh sách";
+    await prisma.kv_sync_logs.update({
+      where: { id: log.id },
+      data: { status: "SKIPPED", message, finishedAt: new Date() },
+    });
+    return { month, status: "SKIPPED", fetched: 0, processed: 0, failed: 0, durationMs: 0 };
+  }
+
+  try {
+    if (!isKiotVietConfigured()) {
+      throw new HttpError(503, "KIOTVIET_NOT_CONFIGURED", "Chưa cấu hình thông tin kết nối KiotViet");
+    }
+
+    const { from, to } = monthBounds(month);
+    const params: Record<string, unknown> = {};
+    if (key === "invoices") {
+      // Lọc theo ngày giao dịch để mỗi tháng là một khoảng độc lập.
+      params.fromPurchaseDate = formatKiotVietDateTime(from);
+      params.toPurchaseDate = formatKiotVietDateTime(to);
+    } else if (handler.supportsLastModified) {
+      params.lastModifiedFrom = formatKiotVietDateTime(from);
+      params.toDate = formatKiotVietDateTime(to);
+    }
+
+    let fetched = 0;
+    let processed = 0;
+    let failed = 0;
+    let lastError: string | undefined;
+
+    const summary = await kiotvietSdk.forEachPage<Record<string, any>>(definition.path, params, {
+      maxPages: kiotvietConfig().maxPages,
+      orderBy: definition.orderBy,
+      onPage: async (rows, meta) => {
+        for (const raw of rows) {
+          if (!raw || typeof raw !== "object") continue;
+          try {
+            await handler.upsert(raw);
+            processed += 1;
+          } catch (error: any) {
+            failed += 1;
+            lastError = error?.message || String(error);
+            console.error(`[kiotviet-backfill] ${key} ${month} upsert failed:`, lastError);
+          }
+        }
+        fetched += rows.length;
+        if (meta.page % 5 === 0 || (meta.total !== undefined && fetched >= meta.total)) {
+          await prisma.kv_sync_logs
+            .update({
+              where: { id: log.id },
+              data: {
+                fetched,
+                processed,
+                failed,
+                message: `Backfill ${month}: ${fetched}${meta.total ? `/${meta.total}` : ""} bản ghi`,
+              },
+            })
+            .catch(() => undefined);
+        }
+      },
+    });
+
+    const status: KiotVietBackfillMonthResult["status"] = summary.truncated
+      ? "PARTIAL"
+      : failed
+        ? "PARTIAL"
+        : "SUCCESS";
+    const message = summary.truncated
+      ? `Tháng ${month}: đã tải ${processed}/${summary.total} bản ghi rồi chạm giới hạn ${kiotvietConfig().maxPages} trang`
+      : `Tháng ${month}: ${processed} bản ghi${failed ? `, ${failed} lỗi` : ""}`;
+    const durationMs = Date.now() - startedAt.getTime();
+
+    await prisma.kv_sync_logs.update({
+      where: { id: log.id },
+      data: {
+        status,
+        message,
+        fetched,
+        processed,
+        failed,
+        durationMs,
+        errorDetail: lastError ? lastError.slice(0, 4000) : null,
+        finishedAt: new Date(),
+      },
+    });
+
+    return { month, status, fetched, processed, failed, durationMs, error: lastError };
+  } catch (error: any) {
+    const message = error?.message || "Backfill thất bại";
+    const durationMs = Date.now() - startedAt.getTime();
+    await prisma.kv_sync_logs
+      .update({
+        where: { id: log.id },
+        data: {
+          status: "ERROR",
+          message: message.slice(0, 500),
+          errorDetail: String(error?.stack || message).slice(0, 4000),
+          durationMs,
+          finishedAt: new Date(),
+        },
+      })
+      .catch(() => undefined);
+    return { month, status: "ERROR", fetched: 0, processed: 0, failed: 0, durationMs, error: message };
+  }
+}
+
+async function completedBackfillMonths(key: KiotVietResourceKey): Promise<Set<string>> {
+  const prefix = backfillPrefix(key);
+  const logs = await prisma.kv_sync_logs.findMany({
+    where: { syncKey: { startsWith: prefix }, status: "SUCCESS" },
+    select: { syncKey: true },
+  });
+  return new Set(logs.map(log => log.syncKey.slice(prefix.length)));
+}
+
+/**
+ * Backfill lịch sử theo từng tháng, tuần tự để không làm quá tải API.
+ * Mặc định bỏ qua tháng đã SUCCESS; đặt force=true để tải lại.
+ * Dừng ngay khi gặp lỗi kết nối để tránh lặp vô ích qua nhiều tháng.
+ */
+export async function runInvoiceBackfill(options: {
+  fromMonth: string;
+  toMonth: string;
+  resource?: KiotVietResourceKey;
+  force?: boolean;
+}): Promise<{ months: KiotVietBackfillMonthResult[] }> {
+  if (invoiceBackfillRunning) {
+    throw new HttpError(409, "KIOTVIET_BACKFILL_RUNNING", "Đang có tiến trình backfill chạy");
+  }
+  const key = options.resource ?? "invoices";
+  invoiceBackfillRunning = true;
+  try {
+    const months = listMonthKeys(options.fromMonth, options.toMonth);
+    const completed = options.force ? new Set<string>() : await completedBackfillMonths(key);
+    const results: KiotVietBackfillMonthResult[] = [];
+    for (const month of months) {
+      if (completed.has(month)) {
+        results.push({ month, status: "SKIPPED", fetched: 0, processed: 0, failed: 0, durationMs: 0 });
+        continue;
+      }
+      const result = await runBackfillMonth(key, month);
+      results.push(result);
+      if (result.status === "ERROR") break;
+    }
+    return { months: results };
+  } finally {
+    invoiceBackfillRunning = false;
+  }
+}
+
+/** Trạng thái backfill theo tháng + số hóa đơn hiện có trong DB. */
+export async function getInvoiceBackfillStatus(options: {
+  fromMonth: string;
+  toMonth: string;
+  resource?: KiotVietResourceKey;
+}) {
+  const key = options.resource ?? "invoices";
+  const prefix = backfillPrefix(key);
+  const months = listMonthKeys(options.fromMonth, options.toMonth);
+  const [logs, counts] = await Promise.all([
+    prisma.kv_sync_logs.findMany({
+      where: { syncKey: { startsWith: prefix } },
+      orderBy: { startedAt: "desc" },
+    }),
+    prisma.$queryRaw<Array<{ ym: string | null; n: bigint }>>`
+      SELECT DATE_FORMAT(purchaseDate, '%Y-%m') AS ym, COUNT(*) AS n
+      FROM kv_invoices
+      WHERE isDeleted = 0
+      GROUP BY ym
+    `,
+  ]);
+
+  const countByMonth = new Map<string, number>();
+  for (const row of counts) {
+    if (row.ym) countByMonth.set(String(row.ym), Number(row.n));
+  }
+
+  const latest = new Map<string, (typeof logs)[number]>();
+  for (const log of logs) {
+    const month = log.syncKey.slice(prefix.length);
+    if (!latest.has(month)) latest.set(month, log);
+  }
+
+  const views: KiotVietBackfillMonthView[] = months.map(month => {
+    const log = latest.get(month);
+    return {
+      month,
+      dbCount: countByMonth.get(month) ?? 0,
+      status: log?.status ?? "IDLE",
+      fetched: toNumber(log?.fetched),
+      processed: toNumber(log?.processed),
+      failed: toNumber(log?.failed),
+      message: log?.message ?? null,
+      finishedAt: log?.finishedAt ? log.finishedAt.toISOString() : null,
+    };
+  });
+
+  return {
+    running: invoiceBackfillRunning,
+    resource: key,
+    months: views,
+    summary: {
+      months: views.length,
+      done: views.filter(view => view.status === "SUCCESS").length,
+      pending: views.filter(view => view.status !== "SUCCESS").length,
+      dbCount: views.reduce((total, view) => total + view.dbCount, 0),
+    },
+  };
 }
 
 export type KiotVietSyncCursorView = {

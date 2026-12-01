@@ -209,6 +209,12 @@ export type KiotVietResource = {
   supported?: boolean;
   /** Phân hệ có nhận dữ liệu từ webhook KiotViet. */
   webhook?: boolean;
+  /**
+   * Trường sắp xếp hợp lệ để phân trang ổn định. API KiotViet trả trang đầu
+   * (currentItem=0) theo thứ tự giảm dần nếu không chỉ định orderBy, khiến các
+   * trang sau bị trùng/thiếu bản ghi. Luôn đặt orderBy + orderDirection=Asc.
+   */
+  orderBy?: string;
 };
 
 export const KIOTVIET_MODULE_GROUP_LABELS: Record<KiotVietModuleGroup, string> = {
@@ -235,6 +241,7 @@ export const KIOTVIET_RESOURCES: Record<KiotVietResourceKey, KiotVietResource> =
     capabilities: ["list", "get"],
     supported: true,
     webhook: true,
+    orderBy: "id",
   },
   users: {
     key: "users",
@@ -243,6 +250,7 @@ export const KIOTVIET_RESOURCES: Record<KiotVietResourceKey, KiotVietResource> =
     group: "master",
     capabilities: ["list", "get"],
     supported: true,
+    orderBy: "id",
   },
   bankAccounts: {
     key: "bankAccounts",
@@ -293,6 +301,7 @@ export const KIOTVIET_RESOURCES: Record<KiotVietResourceKey, KiotVietResource> =
     capabilities: ["list", "get", "create", "update", "delete"],
     supported: true,
     webhook: true,
+    orderBy: "categoryId",
   },
   products: {
     key: "products",
@@ -302,6 +311,7 @@ export const KIOTVIET_RESOURCES: Record<KiotVietResourceKey, KiotVietResource> =
     capabilities: ["list", "get", "create", "update", "delete", "bulk"],
     supported: true,
     webhook: true,
+    orderBy: "id",
   },
   productAttributes: {
     key: "productAttributes",
@@ -347,6 +357,7 @@ export const KIOTVIET_RESOURCES: Record<KiotVietResourceKey, KiotVietResource> =
     capabilities: ["list", "get", "create", "update", "delete", "bulk"],
     supported: true,
     webhook: true,
+    orderBy: "id",
   },
   customerGroups: {
     key: "customerGroups",
@@ -382,6 +393,7 @@ export const KIOTVIET_RESOURCES: Record<KiotVietResourceKey, KiotVietResource> =
     supported: true,
     byCode: true,
     webhook: true,
+    orderBy: "id",
   },
   returns: {
     key: "returns",
@@ -562,11 +574,18 @@ class KiotVietSdk {
     options: {
       pageSize?: number;
       maxPages?: number;
+      /**
+       * Trường sắp xếp hợp lệ. Nếu bỏ trống, API trả trang đầu theo thứ tự giảm
+       * dần, khiến currentItem phân trang bị trùng/thiếu. Các phân hệ lớn nên
+       * truyền orderBy (vd. "id", "categoryId") để phân trang ổn định.
+       */
+      orderBy?: string;
       onPage: (rows: T[], meta: { page: number; currentItem: number; total?: number }) => Promise<void> | void;
     },
   ): Promise<{ total: number; pages: number; fetched: number; truncated: boolean }> {
     const pageSize = options.pageSize ?? DEFAULT_PAGE_SIZE;
     const maxPages = options.maxPages ?? kiotvietConfig().maxPages;
+    const orderParams = options.orderBy ? { orderBy: options.orderBy, orderDirection: "Asc" } : {};
     let currentItem = 0;
     let total: number | undefined;
     let previousFirstId: unknown;
@@ -576,7 +595,7 @@ class KiotVietSdk {
 
     for (let page = 0; page < maxPages; page++) {
       const response = await this.request<KiotVietListResponse<T>>("GET", path, {
-        params: { ...params, pageSize, currentItem },
+        params: { ...params, ...orderParams, pageSize, currentItem },
       });
       pages += 1;
       const rows = Array.isArray(response?.data) ? response.data : [];
@@ -622,13 +641,14 @@ class KiotVietSdk {
   async fetchAllPages<T = Record<string, any>>(
     path: string,
     params: Record<string, unknown> = {},
-    options: { pageSize?: number; maxPages?: number } = {},
+    options: { pageSize?: number; maxPages?: number; orderBy?: string } = {},
   ): Promise<KiotVietFetchAllResult<T>> {
     const collected: T[] = [];
     const seen = new Set<string>();
     const summary = await this.forEachPage<T>(path, params, {
       pageSize: options.pageSize,
       maxPages: options.maxPages,
+      orderBy: options.orderBy,
       onPage: rows => {
         for (const row of rows) {
           const id = (row as any)?.id;
@@ -654,6 +674,7 @@ class KiotVietSdk {
     assertCapability(definition, "list");
     return this.request<KiotVietListResponse<T>>("GET", definition.path, {
       params: {
+        ...(definition.orderBy ? { orderBy: definition.orderBy, orderDirection: "Asc" } : {}),
         ...params,
         pageSize: params.pageSize ?? DEFAULT_PAGE_SIZE,
         currentItem: params.currentItem ?? 0,
@@ -664,12 +685,15 @@ class KiotVietSdk {
   async getAll<T = Record<string, any>>(
     resource: KiotVietResourceKey,
     params: Record<string, unknown> = {},
-    options: { pageSize?: number; maxPages?: number } = {},
+    options: { pageSize?: number; maxPages?: number; orderBy?: string } = {},
   ): Promise<T[]> {
     const definition = getResource(resource);
     assertSupported(definition);
     assertCapability(definition, "list");
-    const result = await this.fetchAllPages<T>(definition.path, params, options);
+    const result = await this.fetchAllPages<T>(definition.path, params, {
+      ...options,
+      orderBy: options.orderBy ?? definition.orderBy,
+    });
     return result.data;
   }
 
@@ -765,11 +789,12 @@ class KiotVietSdk {
       "/invoices",
       {
         lastModifiedFrom: query.lastModifiedFrom,
-        lastModifiedTo: query.lastModifiedTo,
+        // KiotViet dùng `toDate` làm cận trên của lastModifiedFrom.
+        toDate: query.lastModifiedTo,
         branchIds: query.branchIds?.length ? query.branchIds : undefined,
         includePayment: query.includePayment ?? true,
       },
-      { maxPages: query.maxPages },
+      { maxPages: query.maxPages, orderBy: "id" },
     );
     return result.data;
   }

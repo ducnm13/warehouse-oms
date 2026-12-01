@@ -67,14 +67,22 @@ Mọi bảng có `rawData` (JSON gốc), `isDeleted` (xử lý sự kiện `.del
 - Dữ liệu được xử lý **theo từng trang** (100 bản ghi/trang) và upsert ngay, nên
   tiến độ hiển thị dần và không giữ toàn bộ 50k+ bản ghi trong RAM. Log đồng bộ
   cập nhật số bản ghi đã tải mỗi 5 trang.
+- Phân trang luôn gửi kèm `orderBy` + `orderDirection=Asc` (metadata từng phân hệ:
+  `id`, riêng `categories` dùng `categoryId`). Nếu không chỉ định, API KiotViet trả
+  trang đầu theo thứ tự giảm dần khiến `currentItem` bị trùng/thiếu bản ghi.
 - Một lượt đồng bộ bị chặn trên bởi `KIOTVIET_MAX_PAGES` (mặc định 1000 trang ≈
   100.000 bản ghi). Nếu chạm giới hạn khi vẫn còn dữ liệu, log/cursor được đánh
-  dấu `PARTIAL` kèm thông báo, không báo nhầm là đã tải đủ. Với tenant rất lớn
-  (hóa đơn lịch sử ~900k), hãy backfill theo khoảng thời gian bằng
-  `fromDate`/`toDate` thay vì tải toàn bộ một lần.
+  dấu `PARTIAL` kèm thông báo, không báo nhầm là đã tải đủ.
 - Nút **Đồng bộ toàn bộ** chạy incremental; nút **Tải lại lịch sử** bỏ qua cursor.
   Tải lại lịch sử chạy nền (HTTP `202`) vì tenant hiện có ~50k khách hàng; theo dõi
   tiến độ ở bảng *Trạng thái từng phân hệ*.
+- **Backfill hóa đơn theo tháng** (tab *Sổ quỹ & Cấu hình Sync*): tải lịch sử hóa đơn
+  theo từng tháng bằng `fromPurchaseDate`/`toPurchaseDate`, chạy nền tuần tự và tự bỏ
+  qua tháng đã `SUCCESS`. Mỗi tháng là một log riêng (`backfill:invoices:YYYY-MM`),
+  không đụng tới cursor polling. Nếu server restart giữa chừng, tháng đang dở được
+  đánh dấu `ERROR` và sẽ được chạy lại ở lần tiếp theo. Với tenant ~950k hóa đơn, mỗi
+  tháng ~50k bản ghi mất khoảng 15–20 phút; toàn bộ lịch sử có thể mất vài giờ, nên
+  chạy qua đêm trên môi trường production (PM2 giữ tiến trình).
 - Chống chạy trùng: mỗi phân hệ chỉ có một tiến trình tại một thời điểm. Khi server
   khởi động, mọi log `RUNNING` còn sót lại (không thể sống sót qua restart) được
   đánh dấu `ERROR` để không hiển thị tiến trình "treo".
@@ -87,6 +95,8 @@ API:
 | GET | `/api/v1/kiotviet/sync-overview` | Cursor + 30 log gần nhất |
 | POST | `/api/v1/kiotviet/sync-now` | `{ full?: boolean, fromDate?, toDate?, branchIds? }` |
 | POST | `/api/v1/kiotviet/sync-resource/:resource` | Đồng bộ một phân hệ |
+| POST | `/api/v1/kiotviet/backfill` | `{ fromMonth?, toMonth?, force? }` — backfill hóa đơn theo tháng (202) |
+| GET | `/api/v1/kiotviet/backfill-status` | `?fromMonth=&toMonth=` — tiến độ backfill + số hóa đơn trong DB |
 | GET | `/api/v1/kiotviet/:resource` | Danh sách (lọc chi nhánh/ngày/trạng thái/tìm kiếm) |
 | GET | `/api/v1/kiotviet/:resource/:id` | Chi tiết (hóa đơn kèm items/payments) |
 | POST/PUT/DELETE | `/api/v1/kiotviet/:resource[/:id]` | Ghi 2 chiều sang KiotViet |
