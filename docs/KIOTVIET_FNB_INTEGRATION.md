@@ -21,6 +21,9 @@ apps/api/src/modules/kiotviet/
 
 Frontend: `src/pages/KiotVietWorkspace.tsx` (6 tab) và
 `src/components/kiotviet/KiotVietResourceBrowser.tsx` (bảng, lọc, form 2 chiều).
+Bảng dữ liệu tự tra cứu tên cho các cột id (`productId` → tên hàng, `branchId` →
+chi nhánh, `categoryId` → nhóm hàng…) nên không hiển thị id thô. Chi tiết hóa đơn
+có chế độ **phiếu tính tiền** (bill 80mm) kèm nút in.
 
 ## 2. Cấu hình
 

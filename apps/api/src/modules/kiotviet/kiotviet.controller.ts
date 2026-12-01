@@ -110,6 +110,49 @@ function buildWhere(definition: KiotVietQueryDefinition, query: KiotVietListQuer
   return and.length ? { AND: and } : {};
 }
 
+/**
+ * Gắn tên/mã hiển thị cho các cột id (vd. productId -> productName) để bảng và
+ * trang chi tiết không phải hiện id thô. Mỗi lookup chỉ tốn một truy vấn
+ * `findMany` theo tập id duy nhất của trang hiện tại.
+ */
+async function applyLookups(
+  definition: KiotVietQueryDefinition,
+  rows: AnyRecord[],
+): Promise<AnyRecord[]> {
+  if (!definition.lookups?.length || !rows.length) return rows;
+  for (const lookup of definition.lookups) {
+    const keyField = lookup.keyField ?? "id";
+    const nameField = lookup.nameField ?? "name";
+    const codeField = lookup.codeField ?? "code";
+    const ids = Array.from(
+      new Set(
+        rows
+          .map(row => row[lookup.localKey])
+          .filter(value => value !== null && value !== undefined && value !== ""),
+      ),
+    );
+    if (!ids.length) continue;
+    const records = await delegate(lookup.model).findMany({
+      where: { [keyField]: { in: ids } },
+      select: {
+        [keyField]: true,
+        [nameField]: true,
+        ...(lookup.asCode ? { [codeField]: true } : {}),
+      },
+    });
+    const byId = new Map<string, AnyRecord>(
+      records.map((record: AnyRecord) => [String(record[keyField]), record]),
+    );
+    for (const row of rows) {
+      const record = byId.get(String(row[lookup.localKey]));
+      if (!record) continue;
+      row[lookup.asName] = record[nameField];
+      if (lookup.asCode) row[lookup.asCode] = record[codeField];
+    }
+  }
+  return rows;
+}
+
 function assertCapability(key: KiotVietResourceKey, capability: "create" | "update" | "delete") {
   const definition = KIOTVIET_RESOURCES[key];
   if (definition.supported === false) {
@@ -281,6 +324,7 @@ export const kiotvietController = {
       model.findMany({ where, orderBy, skip, take: query.pageSize, include: definition.include }),
       model.count({ where }),
     ]);
+    await applyLookups(definition, items);
     res.json({
       success: true,
       message: "OK",
@@ -301,6 +345,7 @@ export const kiotvietController = {
         orderBy: definition.child.orderBy,
       });
     }
+    await applyLookups(definition, [row]);
     res.json({ success: true, message: "OK", data: items ? { ...row, items } : row });
   },
 

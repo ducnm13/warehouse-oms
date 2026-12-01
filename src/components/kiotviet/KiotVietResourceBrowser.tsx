@@ -1,11 +1,13 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useReactToPrint } from "react-to-print";
 import {
 	ChevronLeft,
 	ChevronRight,
 	Eye,
 	Pencil,
 	Plus,
+	Printer,
 	RefreshCw,
 	Search,
 	Trash2,
@@ -34,7 +36,13 @@ export type KiotVietResourceMeta = {
 	} | null;
 };
 
-export type KiotVietBranchOption = { id: number; name: string };
+export type KiotVietBranchOption = {
+	id: number;
+	name: string;
+	address?: string | null;
+	phone?: string | null;
+	isActive?: boolean;
+};
 
 type FieldType = "text" | "code" | "number" | "money" | "qty" | "bool" | "date";
 
@@ -64,7 +72,7 @@ const RESOURCE_SCHEMAS: Record<string, ResourceSchema> = {
 			{ key: "fullName", label: "Họ tên" },
 			{ key: "phone", label: "Điện thoại" },
 			{ key: "email", label: "Email" },
-			{ key: "branchId", label: "Chi nhánh", type: "number", align: "right" },
+			{ key: "branchName", label: "Chi nhánh" },
 			{ key: "isActive", label: "Trạng thái", type: "bool" },
 		],
 	},
@@ -73,7 +81,7 @@ const RESOURCE_SCHEMAS: Record<string, ResourceSchema> = {
 			{ key: "accountNumber", label: "Số tài khoản", type: "code" },
 			{ key: "accountName", label: "Chủ tài khoản" },
 			{ key: "bankName", label: "Ngân hàng" },
-			{ key: "branchId", label: "Chi nhánh", type: "number", align: "right" },
+			{ key: "branchName", label: "Chi nhánh" },
 			{ key: "isActive", label: "Trạng thái", type: "bool" },
 		],
 	},
@@ -87,7 +95,7 @@ const RESOURCE_SCHEMAS: Record<string, ResourceSchema> = {
 	locations: {
 		fields: [
 			{ key: "name", label: "Địa bàn" },
-			{ key: "branchId", label: "Chi nhánh", type: "number", align: "right" },
+			{ key: "branchName", label: "Chi nhánh" },
 		],
 	},
 	settings: {
@@ -101,7 +109,7 @@ const RESOURCE_SCHEMAS: Record<string, ResourceSchema> = {
 		fields: [
 			{ key: "code", label: "Mã", type: "code" },
 			{ key: "name", label: "Nhóm hàng" },
-			{ key: "parentId", label: "Nhóm cha", type: "number", align: "right" },
+			{ key: "parentName", label: "Nhóm cha" },
 			{ key: "sortOrder", label: "Thứ tự", type: "number", align: "right" },
 			{ key: "isActive", label: "Trạng thái", type: "bool" },
 		],
@@ -126,8 +134,9 @@ const RESOURCE_SCHEMAS: Record<string, ResourceSchema> = {
 	},
 	productInventories: {
 		fields: [
-			{ key: "productId", label: "Hàng hóa", type: "number", align: "right" },
-			{ key: "branchId", label: "Chi nhánh", type: "number", align: "right" },
+			{ key: "productName", label: "Hàng hóa" },
+			{ key: "productCode", label: "Mã hàng", type: "code" },
+			{ key: "branchName", label: "Chi nhánh" },
 			{ key: "onHand", label: "Tồn", type: "qty", align: "right" },
 			{ key: "reserved", label: "Đặt trước", type: "qty", align: "right" },
 			{ key: "available", label: "Khả dụng", type: "qty", align: "right" },
@@ -137,14 +146,15 @@ const RESOURCE_SCHEMAS: Record<string, ResourceSchema> = {
 		fields: [
 			{ key: "code", label: "Mã", type: "code" },
 			{ key: "name", label: "Bảng giá" },
-			{ key: "branchId", label: "Chi nhánh", type: "number", align: "right" },
+			{ key: "branchName", label: "Chi nhánh" },
 			{ key: "isActive", label: "Trạng thái", type: "bool" },
 		],
 	},
 	pricebookDetails: {
 		fields: [
-			{ key: "pricebookId", label: "Bảng giá", type: "number", align: "right" },
-			{ key: "productId", label: "Hàng hóa", type: "number", align: "right" },
+			{ key: "pricebookName", label: "Bảng giá" },
+			{ key: "productName", label: "Hàng hóa" },
+			{ key: "productCode", label: "Mã hàng", type: "code" },
 			{ key: "price", label: "Giá", type: "money", align: "right" },
 		],
 	},
@@ -154,7 +164,7 @@ const RESOURCE_SCHEMAS: Record<string, ResourceSchema> = {
 			{ key: "name", label: "Khách hàng" },
 			{ key: "phone", label: "Điện thoại" },
 			{ key: "email", label: "Email" },
-			{ key: "branchId", label: "Chi nhánh", type: "number", align: "right" },
+			{ key: "branchName", label: "Chi nhánh" },
 			{ key: "debt", label: "Công nợ", type: "money", align: "right" },
 			{ key: "totalRevenue", label: "Doanh thu", type: "money", align: "right" },
 		],
@@ -217,8 +227,8 @@ const RESOURCE_SCHEMAS: Record<string, ResourceSchema> = {
 		fields: [
 			{ key: "code", label: "Mã chuyển", type: "code" },
 			{ key: "transferDate", label: "Thời gian", type: "date" },
-			{ key: "fromBranchId", label: "Từ chi nhánh", type: "number", align: "right" },
-			{ key: "toBranchId", label: "Đến chi nhánh", type: "number", align: "right" },
+			{ key: "fromBranchName", label: "Từ chi nhánh" },
+			{ key: "toBranchName", label: "Đến chi nhánh" },
 			{ key: "status", label: "Trạng thái" },
 			{ key: "total", label: "Tổng tiền", type: "money", align: "right" },
 		],
@@ -252,7 +262,7 @@ const RESOURCE_SCHEMAS: Record<string, ResourceSchema> = {
 		fields: [
 			{ key: "code", label: "Mã voucher", type: "code" },
 			{ key: "name", label: "Tên" },
-			{ key: "branchId", label: "Chi nhánh", type: "number", align: "right" },
+			{ key: "branchName", label: "Chi nhánh" },
 			{ key: "value", label: "Giá trị", type: "money", align: "right" },
 			{ key: "status", label: "Trạng thái" },
 			{ key: "issuedAt", label: "Phát hành", type: "date" },
@@ -396,6 +406,13 @@ export default function KiotVietResourceBrowser({
 		row: Record<string, any> | null;
 	} | null>(null);
 	const [formValues, setFormValues] = useState<Record<string, any>>({});
+
+	const billRef = useRef<HTMLDivElement>(null);
+	const handlePrintBill = useReactToPrint({
+		contentRef: billRef,
+		documentTitle: detail?.code ? `Hoa-don-${detail.code}` : "Hoa-don-KiotViet",
+		pageStyle: "@page { size: 80mm auto; margin: 4mm; }",
+	});
 
 	useEscapeKey(Boolean(detail), () => setDetail(null));
 	useEscapeKey(Boolean(form), () => setForm(null));
@@ -560,6 +577,21 @@ export default function KiotVietResourceBrowser({
 	}, [detail]);
 
 	const childItems: Record<string, any>[] = Array.isArray(detail?.items) ? detail.items : [];
+
+	const isInvoiceBill = selectedKey === "invoices";
+	const detailBranch = detail
+		? branches.find(branch => String(branch.id) === String(detail.branchId))
+		: undefined;
+	const invoiceItems: Record<string, any>[] = isInvoiceBill ? childItems : [];
+	const invoicePayments: Record<string, any>[] = Array.isArray(detail?.payments)
+		? detail.payments
+		: [];
+	// Một số hóa đơn FnB có subTotal = 0 dù vẫn có dòng hàng; tính lại từ items.
+	const invoiceItemsTotal = invoiceItems.reduce(
+		(sum, item) => sum + Number(item.total || 0),
+		0,
+	);
+	const billSubTotal = Number(detail?.subTotal) || invoiceItemsTotal || Number(detail?.total) || 0;
 
 	return (
 		<div className="grid gap-4 lg:grid-cols-[240px_1fr]">
@@ -819,71 +851,244 @@ export default function KiotVietResourceBrowser({
 						<div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
 							<div>
 								<h2 className="text-[16px] font-bold text-slate-800">
-									{meta?.label} · {String(detail.name || detail.code || detail.id)}
+									{isInvoiceBill
+										? `Hóa đơn · ${String(detail.code || detail.id)}`
+										: `${meta?.label} · ${String(detail.name || detail.code || detail.id)}`}
 								</h2>
 								<p className="mt-0.5 text-[12.5px] text-slate-500">
-									Bản ghi đồng bộ từ KiotViet (id: {String(detail.id)})
+									{isInvoiceBill
+										? `${formatDateTime(detail.purchaseDate)} · ${detail.branchName || detailBranch?.name || "—"}`
+										: `Bản ghi đồng bộ từ KiotViet (id: ${String(detail.id)})`}
 								</p>
 							</div>
-							<button
-								type="button"
-								className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-								onClick={() => setDetail(null)}
-								aria-label="Đóng"
-							>
-								<X size={18} />
-							</button>
-						</div>
-
-						<div className="grid gap-3 px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">
-							{detailEntries.map(([key, value]) => (
-								<div key={key} className="rounded-xl bg-[#f4f7fe] px-4 py-3">
-									<p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-										{key}
-									</p>
-									<p className="mt-1 break-words text-[13.5px] font-semibold text-slate-800">
-										{typeof value === "boolean"
-											? value
-												? "Có"
-												: "Không"
-											: String(value)}
-									</p>
-								</div>
-							))}
-						</div>
-
-						{childItems.length ? (
-							<div className="px-5 pb-5">
-								<h3 className="mb-2 text-[13px] font-bold text-slate-700">Dòng chi tiết</h3>
-								<div className="overflow-x-auto rounded-xl border border-slate-100">
-									<table className="erp-table">
-										<thead>
-											<tr>
-												<th>Hàng hóa</th>
-												<th className="text-right">SL</th>
-												<th className="text-right">Đơn giá</th>
-												<th className="text-right">Thành tiền</th>
-											</tr>
-										</thead>
-										<tbody>
-											{childItems.map((item, index) => (
-												<tr key={String(item.id ?? index)}>
-													<td>
-														<b>{item.productName || "—"}</b>
-														{item.unitName ? (
-															<span className="text-slate-400"> · {item.unitName}</span>
-														) : null}
-													</td>
-													<td className="text-right">{qty(item.quantity)}</td>
-													<td className="text-right">{money(item.price)}</td>
-													<td className="text-right font-semibold">{money(item.total)}</td>
-												</tr>
-											))}
-										</tbody>
-									</table>
-								</div>
+							<div className="flex items-center gap-1">
+								{isInvoiceBill ? (
+									<button
+										type="button"
+										className="erp-btn"
+										onClick={() => handlePrintBill()}
+										title="In phiếu tính tiền"
+									>
+										<Printer size={15} /> In bill
+									</button>
+								) : null}
+								<button
+									type="button"
+									className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+									onClick={() => setDetail(null)}
+									aria-label="Đóng"
+								>
+									<X size={18} />
+								</button>
 							</div>
-						) : null}
+						</div>
+
+						{isInvoiceBill ? (
+							<>
+								<div className="bg-slate-50 px-5 py-5">
+									<div
+										ref={billRef}
+										className="mx-auto w-full max-w-[380px] bg-white px-5 py-6 text-slate-900 shadow-sm"
+										style={{ fontFamily: '"Courier New", ui-monospace, monospace' }}
+									>
+										<div className="text-center">
+											<p className="text-[11px] font-black uppercase tracking-wider">
+												{detailBranch?.name || detail.branchName || "KiotViet"}
+											</p>
+											{detailBranch?.address ? (
+												<p className="mt-0.5 text-[10.5px] leading-snug text-slate-600">
+													ĐC: {detailBranch.address}
+												</p>
+											) : null}
+											{detailBranch?.phone ? (
+												<p className="text-[10.5px] text-slate-600">ĐT: {detailBranch.phone}</p>
+											) : null}
+											<p className="mt-3 text-[15px] font-black uppercase tracking-wide">
+												Phiếu tính tiền
+											</p>
+											<p className="text-[12.5px] font-bold">{detail.code}</p>
+										</div>
+
+										<div className="mt-3 flex items-center justify-between text-[10.5px]">
+											<span>Giờ vào: {formatDateTime(detail.purchaseDate)}</span>
+											<span>Giờ in: {formatDateTime(new Date())}</span>
+										</div>
+										{detail.customerName ? (
+											<p className="text-[10.5px]">
+												Khách hàng: {detail.customerName}
+												{detail.customerPhone ? ` · ${detail.customerPhone}` : ""}
+											</p>
+										) : null}
+
+										<div className="my-2 border-t border-dashed border-slate-400" />
+
+										<table className="w-full text-[10.5px]">
+											<thead>
+												<tr className="border-b border-dashed border-slate-400 text-left">
+													<th className="py-1 pr-1 font-bold">Tên hàng</th>
+													<th className="py-1 text-right font-bold">Đ.Giá</th>
+													<th className="py-1 text-right font-bold">SL</th>
+													<th className="py-1 text-right font-bold">Thành tiền</th>
+												</tr>
+											</thead>
+											<tbody>
+												{invoiceItems.map((item, index) => (
+													<tr key={String(item.id ?? index)} className="align-top">
+														<td className="py-1 pr-1">
+															{item.productName || "—"}
+															{item.unitName ? (
+																<span className="text-slate-500"> ({item.unitName})</span>
+															) : null}
+														</td>
+														<td className="py-1 text-right">{money(item.price)}</td>
+														<td className="py-1 text-right">{qty(item.quantity)}</td>
+														<td className="py-1 text-right font-semibold">{money(item.total)}</td>
+													</tr>
+												))}
+												{!invoiceItems.length ? (
+													<tr>
+														<td colSpan={4} className="py-2 text-center text-slate-400">
+															Chưa có dòng hàng
+														</td>
+													</tr>
+												) : null}
+											</tbody>
+										</table>
+
+										<div className="my-2 border-t border-dashed border-slate-400" />
+
+										<div className="space-y-1 text-[11px]">
+											<div className="flex justify-between">
+												<span>Tổng tiền hàng:</span>
+												<b>{money(billSubTotal)}</b>
+											</div>
+											{Number(detail.discount) ? (
+												<div className="flex justify-between">
+													<span>Chiết khấu:</span>
+													<span>{money(detail.discount)}</span>
+												</div>
+											) : null}
+											<div className="flex justify-between text-[13px]">
+												<b>Tổng cộng:</b>
+												<b>{money(detail.total)}</b>
+											</div>
+											<div className="flex justify-between">
+												<span>Đã thu:</span>
+												<span>{money(detail.paidAmount)}</span>
+											</div>
+											{Number(detail.debtAmount) ? (
+												<div className="flex justify-between">
+													<span>Còn nợ:</span>
+													<span>{money(detail.debtAmount)}</span>
+												</div>
+											) : null}
+										</div>
+
+										{invoicePayments.length ? (
+											<>
+												<div className="my-2 border-t border-dashed border-slate-400" />
+												<div className="space-y-0.5 text-[10.5px]">
+													{invoicePayments.map((payment, index) => (
+														<div
+															key={String(payment.id ?? index)}
+															className="flex justify-between"
+														>
+															<span>
+																{payment.methodName || payment.paymentMethod || "Thanh toán"}
+															</span>
+															<span>{money(payment.amount)}</span>
+														</div>
+													))}
+												</div>
+											</>
+										) : null}
+
+										{detail.note ? (
+											<p className="mt-2 text-[10px] italic text-slate-600">Ghi chú: {detail.note}</p>
+										) : null}
+
+										<div className="my-2 border-t border-dashed border-slate-400" />
+										<p className="text-center text-[10.5px] italic">
+											Cảm ơn quý khách và hẹn gặp lại!!!
+										</p>
+									</div>
+								</div>
+
+								<details className="border-t border-slate-100 px-5 py-4">
+									<summary className="cursor-pointer text-[12.5px] font-semibold text-slate-500">
+										Thông tin kỹ thuật
+									</summary>
+									<div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+										{detailEntries.map(([key, value]) => (
+											<div key={key} className="rounded-xl bg-[#f4f7fe] px-4 py-3">
+												<p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+													{key}
+												</p>
+												<p className="mt-1 break-words text-[13px] font-semibold text-slate-800">
+													{typeof value === "boolean"
+														? value
+															? "Có"
+															: "Không"
+														: String(value)}
+												</p>
+											</div>
+										))}
+									</div>
+								</details>
+							</>
+						) : (
+							<>
+								<div className="grid gap-3 px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">
+									{detailEntries.map(([key, value]) => (
+										<div key={key} className="rounded-xl bg-[#f4f7fe] px-4 py-3">
+											<p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+												{key}
+											</p>
+											<p className="mt-1 break-words text-[13.5px] font-semibold text-slate-800">
+												{typeof value === "boolean"
+													? value
+														? "Có"
+														: "Không"
+													: String(value)}
+											</p>
+										</div>
+									))}
+								</div>
+
+								{childItems.length ? (
+									<div className="px-5 pb-5">
+										<h3 className="mb-2 text-[13px] font-bold text-slate-700">Dòng chi tiết</h3>
+										<div className="overflow-x-auto rounded-xl border border-slate-100">
+											<table className="erp-table">
+												<thead>
+													<tr>
+														<th>Hàng hóa</th>
+														<th className="text-right">SL</th>
+														<th className="text-right">Đơn giá</th>
+														<th className="text-right">Thành tiền</th>
+													</tr>
+												</thead>
+												<tbody>
+													{childItems.map((item, index) => (
+														<tr key={String(item.id ?? index)}>
+															<td>
+																<b>{item.productName || "—"}</b>
+																{item.unitName ? (
+																	<span className="text-slate-400"> · {item.unitName}</span>
+																) : null}
+															</td>
+															<td className="text-right">{qty(item.quantity)}</td>
+															<td className="text-right">{money(item.price)}</td>
+															<td className="text-right font-semibold">{money(item.total)}</td>
+														</tr>
+													))}
+												</tbody>
+											</table>
+										</div>
+									</div>
+								) : null}
+							</>
+						)}
 					</div>
 				</div>
 			) : null}

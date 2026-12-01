@@ -2,6 +2,27 @@ import type { KiotVietResourceKey } from "./kiotviet.sdk";
 
 type AnyRecord = Record<string, any>;
 
+/**
+ * Bổ sung tên/mã hiển thị cho một cột id (vd. productId -> productName,
+ * branchId -> branchName) để bảng và trang chi tiết không phải hiện id thô.
+ */
+export type KiotVietLookup = {
+  /** Cột trên bảng chính chứa id cần tra cứu. */
+  localKey: string;
+  /** Model tra cứu (vd. kv_products). */
+  model: string;
+  /** Tên field tên được gắn thêm vào bản ghi (vd. productName). */
+  asName: string;
+  /** Tên field mã được gắn thêm (tùy chọn, vd. productCode). */
+  asCode?: string;
+  /** Cột id của model tra cứu, mặc định "id". */
+  keyField?: string;
+  /** Cột tên của model tra cứu, mặc định "name". */
+  nameField?: string;
+  /** Cột mã của model tra cứu, mặc định "code". */
+  codeField?: string;
+};
+
 export type KiotVietQueryDefinition = {
   key: KiotVietResourceKey;
   model: string;
@@ -17,9 +38,25 @@ export type KiotVietQueryDefinition = {
   include?: AnyRecord;
   /** Bảng con chưa khai báo quan hệ Prisma -> nạp thủ công ở API chi tiết. */
   child?: { model: string; fk: string; orderBy?: AnyRecord[] };
+  /** Tra cứu tên cho các cột id (productId, branchId, ...). */
+  lookups?: KiotVietLookup[];
   defaultOrderBy?: AnyRecord[];
   /** Bảng có cột isDeleted (mặc định true với toàn bộ bảng kv_*). */
   softDelete?: boolean;
+};
+
+const branchLookup: KiotVietLookup = {
+  localKey: "branchId",
+  model: "kv_branches",
+  asName: "branchName",
+};
+
+const productLookup: KiotVietLookup = {
+  localKey: "productId",
+  model: "kv_products",
+  asName: "productName",
+  asCode: "productCode",
+  codeField: "code",
 };
 
 const childOrder: AnyRecord[] = [{ sortOrder: "asc" }];
@@ -41,6 +78,7 @@ export const RESOURCE_QUERIES: Record<KiotVietResourceKey, KiotVietQueryDefiniti
     model: "kv_users",
     idType: "bigint",
     filters: { branchField: "branchId", searchFields: ["fullName", "username", "phone", "email"] },
+    lookups: [branchLookup],
     defaultOrderBy: [{ fullName: "asc" }],
   },
   bankAccounts: {
@@ -48,6 +86,7 @@ export const RESOURCE_QUERIES: Record<KiotVietResourceKey, KiotVietQueryDefiniti
     model: "kv_bank_accounts",
     idType: "bigint",
     filters: { branchField: "branchId", searchFields: ["accountNumber", "accountName", "bankName"] },
+    lookups: [branchLookup],
     defaultOrderBy: [{ bankName: "asc" }],
   },
   saleChannels: {
@@ -62,6 +101,7 @@ export const RESOURCE_QUERIES: Record<KiotVietResourceKey, KiotVietQueryDefiniti
     model: "kv_locations",
     idType: "bigint",
     filters: { branchField: "branchId", searchFields: ["name"] },
+    lookups: [branchLookup],
     defaultOrderBy: [{ name: "asc" }],
   },
   settings: {
@@ -82,6 +122,9 @@ export const RESOURCE_QUERIES: Record<KiotVietResourceKey, KiotVietQueryDefiniti
     model: "kv_categories",
     idType: "bigint",
     filters: { searchFields: ["name", "code"] },
+    lookups: [
+      { localKey: "parentId", model: "kv_categories", asName: "parentName" },
+    ],
     defaultOrderBy: [{ sortOrder: "asc" }, { name: "asc" }],
   },
   products: {
@@ -89,6 +132,9 @@ export const RESOURCE_QUERIES: Record<KiotVietResourceKey, KiotVietQueryDefiniti
     model: "kv_products",
     idType: "bigint",
     filters: { searchFields: ["name", "code"] },
+    lookups: [
+      { localKey: "categoryId", model: "kv_categories", asName: "categoryName" },
+    ],
     defaultOrderBy: [{ name: "asc" }],
   },
   productAttributes: {
@@ -103,6 +149,7 @@ export const RESOURCE_QUERIES: Record<KiotVietResourceKey, KiotVietQueryDefiniti
     model: "kv_product_inventories",
     idType: "bigint",
     filters: { branchField: "branchId" },
+    lookups: [productLookup, branchLookup],
     defaultOrderBy: [{ productId: "asc" }, { branchId: "asc" }],
   },
   pricebooks: {
@@ -110,12 +157,17 @@ export const RESOURCE_QUERIES: Record<KiotVietResourceKey, KiotVietQueryDefiniti
     model: "kv_pricebooks",
     idType: "bigint",
     filters: { branchField: "branchId", searchFields: ["name", "code"] },
+    lookups: [branchLookup],
     defaultOrderBy: [{ name: "asc" }],
   },
   pricebookDetails: {
     key: "pricebookDetails",
     model: "kv_pricebook_details",
     idType: "bigint",
+    lookups: [
+      { localKey: "pricebookId", model: "kv_pricebooks", asName: "pricebookName" },
+      productLookup,
+    ],
     defaultOrderBy: [{ pricebookId: "asc" }, { productId: "asc" }],
   },
   customers: {
@@ -123,6 +175,7 @@ export const RESOURCE_QUERIES: Record<KiotVietResourceKey, KiotVietQueryDefiniti
     model: "kv_customers",
     idType: "bigint",
     filters: { branchField: "branchId", searchFields: ["name", "phone", "code", "email"] },
+    lookups: [branchLookup],
     defaultOrderBy: [{ name: "asc" }],
   },
   customerGroups: {
@@ -196,6 +249,10 @@ export const RESOURCE_QUERIES: Record<KiotVietResourceKey, KiotVietQueryDefiniti
     idType: "bigint",
     filters: { dateField: "transferDate", statusField: "status", searchFields: ["code", "note"] },
     child: { model: "kv_transfer_items", fk: "transferId", orderBy: childOrder },
+    lookups: [
+      { localKey: "fromBranchId", model: "kv_branches", asName: "fromBranchName" },
+      { localKey: "toBranchId", model: "kv_branches", asName: "toBranchName" },
+    ],
     defaultOrderBy: [{ transferDate: "desc" }, { id: "desc" }],
   },
   surcharges: {
@@ -214,6 +271,7 @@ export const RESOURCE_QUERIES: Record<KiotVietResourceKey, KiotVietQueryDefiniti
       dateField: "cashflowDate",
       searchFields: ["code", "partnerName", "note"],
     },
+    lookups: [branchLookup],
     defaultOrderBy: [{ cashflowDate: "desc" }, { id: "desc" }],
   },
   coupons: {
@@ -228,6 +286,7 @@ export const RESOURCE_QUERIES: Record<KiotVietResourceKey, KiotVietQueryDefiniti
     model: "kv_vouchers",
     idType: "bigint",
     filters: { branchField: "branchId", statusField: "status", searchFields: ["code", "name"] },
+    lookups: [branchLookup],
     defaultOrderBy: [{ createdAt: "desc" }],
   },
   qrTransactions: {
