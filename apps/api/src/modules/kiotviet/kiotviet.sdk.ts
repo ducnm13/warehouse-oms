@@ -564,7 +564,7 @@ class KiotVietSdk {
       maxPages?: number;
       onPage: (rows: T[], meta: { page: number; currentItem: number; total?: number }) => Promise<void> | void;
     },
-  ): Promise<{ total: number; pages: number; fetched: number }> {
+  ): Promise<{ total: number; pages: number; fetched: number; truncated: boolean }> {
     const pageSize = options.pageSize ?? DEFAULT_PAGE_SIZE;
     const maxPages = options.maxPages ?? kiotvietConfig().maxPages;
     let currentItem = 0;
@@ -572,6 +572,7 @@ class KiotVietSdk {
     let previousFirstId: unknown;
     let pages = 0;
     let fetched = 0;
+    let completed = false;
 
     for (let page = 0; page < maxPages; page++) {
       const response = await this.request<KiotVietListResponse<T>>("GET", path, {
@@ -579,10 +580,16 @@ class KiotVietSdk {
       });
       pages += 1;
       const rows = Array.isArray(response?.data) ? response.data : [];
-      if (!rows.length) break;
+      if (!rows.length) {
+        completed = true;
+        break;
+      }
 
       const firstId = (rows[0] as any)?.id;
-      if (page > 0 && firstId !== undefined && firstId === previousFirstId) break;
+      if (page > 0 && firstId !== undefined && firstId === previousFirstId) {
+        completed = true;
+        break;
+      }
       previousFirstId = firstId;
 
       total = Number(response?.total);
@@ -593,12 +600,22 @@ class KiotVietSdk {
         total: Number.isFinite(total) ? Number(total) : undefined,
       });
 
-      if (rows.length < pageSize) break;
-      if (Number.isFinite(total) && currentItem + rows.length >= total) break;
+      if (rows.length < pageSize) {
+        completed = true;
+        break;
+      }
+      if (Number.isFinite(total) && currentItem + rows.length >= total) {
+        completed = true;
+        break;
+      }
       currentItem += rows.length;
     }
 
-    return { total: Number.isFinite(total) ? Number(total) : fetched, pages, fetched };
+    const resolvedTotal = Number.isFinite(total) ? Number(total) : fetched;
+    // Chạm maxPages khi vẫn còn dữ liệu => lần đồng bộ này chưa lấy hết.
+    if (!completed && fetched >= resolvedTotal) completed = true;
+
+    return { total: resolvedTotal, pages, fetched, truncated: !completed };
   }
 
   /** Tải toàn bộ bản ghi của một endpoint bằng currentItem + pageSize. */

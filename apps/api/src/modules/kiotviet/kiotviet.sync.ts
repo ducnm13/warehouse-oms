@@ -71,12 +71,25 @@ async function writeCursor(
   key: KiotVietResourceKey,
   input: { lastModifiedFrom?: Date; lastStatus: string; lastMessage: string },
 ) {
+  // Cursor chỉ được tiến về phía trước. Backfill một khoảng cũ (fromDate/toDate)
+  // không được kéo cursor lùi lại, tránh lần polling sau phải tải lại lịch sử.
+  let nextFrom = input.lastModifiedFrom;
+  if (nextFrom) {
+    const existing = await prisma.kv_sync_cursors.findUnique({
+      where: { syncKey: key },
+      select: { lastModifiedFrom: true },
+    });
+    if (existing?.lastModifiedFrom && nextFrom <= existing.lastModifiedFrom) {
+      nextFrom = undefined;
+    }
+  }
+
   const data = {
     resource: key,
     lastRunAt: new Date(),
     lastStatus: input.lastStatus,
     lastMessage: input.lastMessage.slice(0, 500),
-    ...(input.lastModifiedFrom ? { lastModifiedFrom: input.lastModifiedFrom } : {}),
+    ...(nextFrom ? { lastModifiedFrom: nextFrom } : {}),
   };
   await prisma.kv_sync_cursors.upsert({
     where: { syncKey: key },
@@ -151,6 +164,8 @@ async function runResourceSyncUnlocked(
     let processed = 0;
     let failed = 0;
     let lastError: string | undefined;
+    let truncated = false;
+    let totalAvailable = 0;
 
     const handleRow = async (raw: Record<string, any>) => {
       if (!raw || typeof raw !== "object") return;
@@ -168,12 +183,15 @@ async function runResourceSyncUnlocked(
       const fromDate = await resolveFromDate(key, options);
       const params: Record<string, unknown> = {};
       if (handler.supportsLastModified) params.lastModifiedFrom = formatKiotVietDateTime(fromDate);
+      if (handler.supportsLastModified && options.toDate) {
+        params.lastModifiedTo = formatKiotVietDateTime(options.toDate);
+      }
       if (options.branchIds?.length) params.branchIds = options.branchIds;
       if (key === "products") params.includeInventory = true;
 
       // Xử lý theo từng trang để tiến độ được lưu dần và không giữ toàn bộ
       // dữ liệu lớn (vd. 50k khách hàng) trong RAM.
-      await kiotvietSdk.forEachPage<Record<string, any>>(definition.path, params, {
+      const summary = await kiotvietSdk.forEachPage<Record<string, any>>(definition.path, params, {
         maxPages: kiotvietConfig().maxPages,
         onPage: async (rows, meta) => {
           for (const raw of rows) await handleRow(raw);
@@ -196,6 +214,8 @@ async function runResourceSyncUnlocked(
           }
         },
       });
+      truncated = summary.truncated;
+      totalAvailable = summary.total;
     } else {
       // productInventories/qrTransactions nhận dữ liệu qua webhook.
       const result = { ...base, skipped: true, durationMs: Date.now() - startedAt.getTime() };
@@ -212,17 +232,21 @@ async function runResourceSyncUnlocked(
 
     // Chỉ đẩy cursor khi không lọc chi nhánh, tránh bỏ sót chi nhánh khác.
     const advance = options.branchIds?.length ? undefined : new Date(Math.min(toDate.getTime(), Date.now()));
+    const status = truncated ? "PARTIAL" : failed ? "PARTIAL" : "SUCCESS";
+    const message = truncated
+      ? `Đã tải ${processed}/${totalAvailable} bản ghi rồi chạm giới hạn ${kiotvietConfig().maxPages} trang; dùng fromDate/toDate để tải tiếp`
+      : `${processed} bản ghi${failed ? `, ${failed} lỗi` : ""}${lastError ? ` (${lastError})` : ""}`;
     await writeCursor(key, {
       lastModifiedFrom: advance,
-      lastStatus: failed ? "PARTIAL" : "SUCCESS",
-      lastMessage: `${processed} bản ghi${failed ? `, ${failed} lỗi` : ""}${lastError ? ` (${lastError})` : ""}`,
+      lastStatus: status,
+      lastMessage: message,
     });
 
     await prisma.kv_sync_logs.update({
       where: { id: log.id },
       data: {
-        status: failed ? "PARTIAL" : "SUCCESS",
-        message: `${processed} bản ghi${failed ? `, ${failed} lỗi` : ""}`,
+        status,
+        message,
         fetched: base.fetched,
         processed,
         failed,

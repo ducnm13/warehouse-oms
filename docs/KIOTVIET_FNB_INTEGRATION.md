@@ -67,6 +67,11 @@ Mọi bảng có `rawData` (JSON gốc), `isDeleted` (xử lý sự kiện `.del
 - Dữ liệu được xử lý **theo từng trang** (100 bản ghi/trang) và upsert ngay, nên
   tiến độ hiển thị dần và không giữ toàn bộ 50k+ bản ghi trong RAM. Log đồng bộ
   cập nhật số bản ghi đã tải mỗi 5 trang.
+- Một lượt đồng bộ bị chặn trên bởi `KIOTVIET_MAX_PAGES` (mặc định 1000 trang ≈
+  100.000 bản ghi). Nếu chạm giới hạn khi vẫn còn dữ liệu, log/cursor được đánh
+  dấu `PARTIAL` kèm thông báo, không báo nhầm là đã tải đủ. Với tenant rất lớn
+  (hóa đơn lịch sử ~900k), hãy backfill theo khoảng thời gian bằng
+  `fromDate`/`toDate` thay vì tải toàn bộ một lần.
 - Nút **Đồng bộ toàn bộ** chạy incremental; nút **Tải lại lịch sử** bỏ qua cursor.
   Tải lại lịch sử chạy nền (HTTP `202`) vì tenant hiện có ~50k khách hàng; theo dõi
   tiến độ ở bảng *Trạng thái từng phân hệ*.
