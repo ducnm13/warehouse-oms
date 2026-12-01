@@ -1,5 +1,8 @@
 import React, { useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { apiV1 } from "../lib/apiV1";
+import { getModuleAccess } from "../lib/permissions";
 import {
 	LayoutDashboard,
 	ArrowRightLeft,
@@ -26,6 +29,10 @@ import {
 	Tag,
 	ShieldCheck,
 	MessageCircle,
+	Terminal,
+	Wrench,
+	Calculator,
+	Receipt,
 } from "lucide-react";
 
 interface SidebarProps {
@@ -41,22 +48,27 @@ const NavItem = ({
 	label,
 	path,
 	indent = false,
+	exact = false,
 }: {
 	icon: React.FC<any>;
 	label: string;
 	path: string;
 	indent?: boolean;
+	/** Chỉ active khi đúng đường dẫn, không tính các route con. */
+	exact?: boolean;
 }) => {
 	const location = useLocation();
 	const navigate = useNavigate();
-	const active =
-		location.pathname === path || location.pathname.startsWith(path + "/");
+	const active = exact
+		? location.pathname === path
+		: location.pathname === path || location.pathname.startsWith(path + "/");
 	const handleClick = () => {
 		navigate(path);
 	};
 	return (
 		<button
 			onClick={handleClick}
+			data-tour={path}
 			className={`group w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] font-medium transition-all duration-150
         ${indent ? "ml-3 pl-2 w-[calc(100%-12px)]" : ""}
         ${
@@ -109,26 +121,14 @@ export default function Sidebar({
 		return () => document.removeEventListener("mousedown", handle);
 	}, [sidebarOpen, setSidebarOpen]);
 
-	// Ẩn mục menu khi người dùng không có quyền truy cập tương ứng.
-	// system.admin thấy tất cả.
-	const has = (perm?: string | string[]) => {
-		if (!role) return true;
-		const perms = permissions || [];
-		if (perms.includes("system.admin")) return true;
-		if (!perm) return false;
-		const list = Array.isArray(perm) ? perm : [perm];
-		return list.some(p => perms.includes(p));
-	};
-
-	// Vai trò kho (thủ kho) không hiển thị khu vực bán hàng
-	const isWarehouseRole = role === "W_MANAGER";
+	const access = getModuleAccess(role, permissions);
 
 	// Bán hàng
-	const showSales = has("sales.view") && !isWarehouseRole;
-	const showPromotions = has("promotion.view") && !isWarehouseRole;
-	const showSalesReturns = has("sales.return.view") && !isWarehouseRole;
-	const showCustomers = has("customer.view") && !isWarehouseRole;
-	const showDebt = has("debt.view") && !isWarehouseRole;
+	const showSales = access.sales;
+	const showPromotions = access.promotions;
+	const showSalesReturns = access.salesReturns;
+	const showCustomers = access.customers;
+	const showDebt = access.debt;
 	const showSalesSection =
 		showSales ||
 		showPromotions ||
@@ -137,23 +137,22 @@ export default function Sidebar({
 		showDebt;
 
 	// Bán hàng online
-	const showOnline = has("online.view") && !isWarehouseRole;
+	const showOnline = access.online;
 
 	// Mua hàng
-	const showPurchases = has("purchase.view");
-	const showSuppliers = has("purchase.view");
+	const showPurchases = access.purchases;
+	const showSuppliers = access.suppliers;
 	const showPurchaseSection = showPurchases || showSuppliers;
 
 	// Kho
-	const showWarehouses = has("inventory.view");
-	const showImport = has("inventory.view");
-	const showExport = has("inventory.view");
-	const showTransfers = has("transfer.view");
-	const showStocktake = has("inventory.stocktake");
-	const showCatalog = has("catalog.view");
-	// "Thiết lập bảng giá" và "Tồn kho đầu kỳ" không hiện với thủ kho (W_MANAGER)
-	const showPriceBooks = has("catalog.manage") && role !== "W_MANAGER";
-	const showOpening = has("inventory.opening") && role !== "W_MANAGER";
+	const showWarehouses = access.warehouses;
+	const showImport = access.import;
+	const showExport = access.export;
+	const showTransfers = access.transfers;
+	const showStocktake = access.stocktake;
+	const showCatalog = access.catalog;
+	const showPriceBooks = access.priceBooks;
+	const showOpening = access.opening;
 	const showWarehouseSection =
 		showWarehouses ||
 		showImport ||
@@ -165,24 +164,39 @@ export default function Sidebar({
 		showOpening;
 
 	// Sản xuất
-	const showProduction = has("production.view");
-	// "Quản lý sản xuất" chỉ dành cho Quản lý sản xuất và ADMIN
-	const showProductionMgmt =
-		!!role && (role === "ADMIN" || role === "P_MANAGER");
-	const showAssembly = has("assembly.view");
+	const showProduction = access.production;
+	const showProductionMgmt = access.productionMgmt;
+	const showAssembly = access.assembly;
+	const showCosting = access.costing;
 	const showProductionSection =
-		showProduction || showProductionMgmt || showAssembly;
+		showProduction || showProductionMgmt || showAssembly || showCosting;
+
+	// Kỹ thuật & bảo trì
+	const showTechnical = access.technical;
+
+	// KiotViet FnB (quản trị)
+	const showKiotviet = access.kiotviet;
 
 	// Báo cáo
-	const showReports = has("report.view");
+	const showReports = access.reports;
 
 	// Quản lý hệ thống
-	const showUsers = has("iam.manage");
-	const showRoles = has("iam.manage");
-	const showAuditLogs = has("system.admin");
-	const showCompany = has("company.manage");
+	const showUsers = access.users;
+	const showRoles = access.roles;
+	const showAuditLogs = access.auditLogs;
+	const showCompany = access.company;
 	const showManageSection =
 		showUsers || showRoles || showAuditLogs || showCompany;
+	const canUseDevTools = access.devTools;
+	const devToolsAccess = useQuery({
+		queryKey: ["devtools-access"],
+		queryFn: () => apiV1<{ allowed: boolean }>("/api/v1/devtools/access"),
+		enabled: canUseDevTools,
+		staleTime: 5 * 60_000,
+		retry: false,
+	});
+	const showDevTools =
+		canUseDevTools && devToolsAccess.data?.data.allowed === true;
 
 	return (
 		<>
@@ -196,8 +210,9 @@ export default function Sidebar({
 
 			<aside
 				ref={sidebarRef}
+				data-tour="sidebar"
 				className={`
-          fixed md:relative inset-y-0 left-0 z-50
+          erp-sidebar fixed md:relative inset-y-0 left-0 z-50
           w-[270px] h-full flex flex-col flex-shrink-0 bg-white
           transform transition-transform duration-300 ease-in-out
           ${sidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}
@@ -206,7 +221,7 @@ export default function Sidebar({
 				{/* Logo */}
 				<div className="h-20 flex items-center px-5 flex-shrink-0 border-b border-[#e6ecfa]">
 					<div className="flex items-center gap-2.5 justify-center w-full">
-						<div className="w-36 flex items-center justify-center">
+						<div className="w-30 flex items-center justify-center">
 							<img
 								src="/public/images/logo.png"
 								alt=""
@@ -214,10 +229,10 @@ export default function Sidebar({
 							/>
 						</div>
 						<div>
-							<p className="text-[#2b3674] font-bold text-[14px] leading-tight tracking-tight">
+							<p className="text-[#545454] font-bold text-[14px] leading-tight tracking-tight">
 								ERP
 							</p>
-							<p className="text-[#2b3674] text-[11px]">v1.0.2</p>
+							<p className="text-[#545454] text-[11px]">v1.0.2</p>
 						</div>
 					</div>
 				</div>
@@ -230,7 +245,7 @@ export default function Sidebar({
 							setSidebarOpen(false);
 					}}
 				>
-					{has("dashboard.view") && (
+					{access.dashboard && (
 						<NavItem
 							icon={LayoutDashboard}
 							label="Tổng quan"
@@ -273,6 +288,14 @@ export default function Sidebar({
 						<>
 							<SectionLabel>Bán hàng online</SectionLabel>
 							<NavItem icon={Store} label="Đơn online" path="/online-orders" />
+						</>
+					)}
+
+					{/* KiotViet FnB (quản trị) */}
+					{showKiotviet && (
+						<>
+							<SectionLabel>KiotViet FnB</SectionLabel>
+							<NavItem icon={Receipt} label="KiotViet" path="/kiotviet" />
 						</>
 					)}
 
@@ -369,6 +392,7 @@ export default function Sidebar({
 									icon={Factory}
 									label="Lệnh sản xuất"
 									path="/production"
+									exact
 								/>
 							)}
 							{showProductionMgmt && (
@@ -385,16 +409,36 @@ export default function Sidebar({
 									path="/assembly"
 								/>
 							)}
+							{showCosting && (
+								<NavItem
+									icon={Calculator}
+									label="Chi phí & giá thành"
+									path="/production/costing"
+								/>
+							)}
+							{/* Báo cáo */}
+							{showReports && (
+								<NavItem icon={BarChart3} label="Báo cáo" path="/reports" />
+							)}
+
+							{/* Tin nhắn nội bộ */}
+							{access.chat && (
+								<NavItem icon={MessageCircle} label="Tin nhắn" path="/chat" />
+							)}
 						</>
 					)}
 
-					{/* Báo cáo */}
-					{showReports && (
-						<NavItem icon={BarChart3} label="Báo cáo" path="/reports" />
+					{/* Kỹ thuật & bảo trì */}
+					{showTechnical && (
+						<>
+							<SectionLabel>Kỹ thuật &amp; bảo trì</SectionLabel>
+							<NavItem
+								icon={Wrench}
+								label="Sự cố kỹ thuật"
+								path="/technical-incidents"
+							/>
+						</>
 					)}
-
-					{/* Tin nhắn nội bộ: mọi tài khoản đăng nhập đều dùng được */}
-					<NavItem icon={MessageCircle} label="Tin nhắn" path="/chat" />
 
 					{/* Quản lý */}
 					{showManageSection && (
@@ -420,6 +464,13 @@ export default function Sidebar({
 									path="/company-settings"
 								/>
 							)}
+						</>
+					)}
+
+					{showDevTools && (
+						<>
+							<SectionLabel>Developer</SectionLabel>
+							<NavItem icon={Terminal} label="Dev Tools" path="/dev-tools" />
 						</>
 					)}
 				</nav>
