@@ -1,4 +1,4 @@
-import { Router, type RequestHandler } from "express";
+import { Router, type Request, type RequestHandler } from "express";
 import {
 	assemblyIssueReportQuerySchema,
 	financialSummaryReportQuerySchema,
@@ -23,9 +23,11 @@ import { authenticateV1, requirePermission } from "../../common/authenticate";
 import { validateQuery } from "../../common/validate";
 import { reportingController } from "./reporting.controller";
 
-const isWarehouseOnly = (req: Parameters<RequestHandler>[0]) =>
-	!!req.auth?.roles.includes("W_MANAGER") &&
-	!req.auth.permissions.includes("system.admin");
+const isWarehouseOnly = (req: Request) => {
+	const roles = req.auth?.roles || [];
+	const permissions = req.auth?.permissions || [];
+	return roles.includes("W_MANAGER") && !permissions.includes("system.admin");
+};
 
 const moneyFields = new Set([
 	"openingValue",

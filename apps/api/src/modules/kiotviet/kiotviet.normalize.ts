@@ -158,7 +158,7 @@ function normalizePayment(raw: AnyRecord): NormalizedPayment {
     paymentMethod: toText(pick(raw, "paymentMethod", "method", "paymentType", "methodId")),
     methodName: toText(pick(raw, "methodName", "paymentMethodName", "name", "paymentName")),
     amount: toNumber(pick(raw, "amount", "total", "value")),
-    paidDate: parseKiotVietDate(pick(raw, "paidDate", "paymentDate", "createdDate", "date")),
+    paidDate: parseKiotVietDate(pick(raw, "paidDate", "paymentDate", "transDate", "createdDate", "date")),
     raw,
   };
 }

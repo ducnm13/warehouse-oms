@@ -137,7 +137,7 @@ API:
 4. Nginx: dùng `nginx-erp.conf.example`, trỏ `server_name erp.challenge.io.vn`,
    proxy `/api/webhooks/kiotviet` trước các location khác và **không** buffer body
    webhook.
-5. Migration `048`–`050` được runner nội bộ áp dụng khi server khởi động. Kiểm tra:
+5. Migration `048`–`051` được runner nội bộ áp dụng khi server khởi động. Kiểm tra:
    ```sql
    SELECT id FROM schema_migrations WHERE id LIKE '%kiotviet%';
    ```
@@ -176,3 +176,47 @@ curl http://localhost:3000/api/webhooks/kiotviet
   tại. UI hiển thị dữ liệu QR nhận qua webhook và báo lỗi thân thiện khi sinh mã.
 - Dashboard chỉ tính hóa đơn `status=1` và bỏ bản ghi `isDeleted=true`.
 - Không commit `notes.txt`, `.history/`, `.env`.
+
+## 9. Phân quyền xem KiotViet
+
+Module KiotViet chỉ yêu cầu quyền `kiotviet.view`, không còn bắt buộc vai trò
+cấp quản trị. Migration `051_kiotviet_view_role` tạo vai trò hệ thống
+**KIOTVIET_VIEW** ("Xem KiotViet") chỉ gắn đúng quyền xem.
+
+Cách cấp cho một tài khoản đang có vai trò khác:
+
+1. Vào **Người dùng** → sửa tài khoản.
+2. Tick thêm **Xem KiotViet** bên cạnh vai trò chính (hệ thống lưu nhiều vai
+   trò trong `user_roles`).
+3. Đăng xuất/đăng nhập lại để nhận danh sách quyền mới.
+
+Vai trò này **không** có `kiotviet.manage`, nên không bấm được đồng bộ, sửa
+hoặc xóa dữ liệu KiotViet.
+
+## 10. "Cơ cấu thanh toán" trống
+
+API danh sách hóa đơn của KiotViet chỉ trả `invoiceDetails` và `payments` khi
+gửi `includePayment=true`. Worker và backfill đã được sửa để luôn gửi tham số
+này, nhưng các hóa đơn đồng bộ **trước** bản sửa vẫn thiếu thanh toán.
+
+Khi server khởi động, job `refresh:invoices:details` tự tải lại 3 ngày gần
+nhất. Muốn bổ sung thêm lịch sử:
+
+```bash
+npm run kiotviet:refresh-details -- 30   # 30 ngày gần nhất
+```
+
+Hoặc chạy backfill lại từng tháng trong **Không gian KiotViet → Sổ quỹ &
+Cấu hình Sync → Backfill** (bật "chạy lại/thay thế" nếu tháng đã SUCCESS).
+
+Kiểm tra nhanh dữ liệu thanh toán:
+
+```sql
+SELECT DATE(i.purchaseDate) AS ngay, p.paymentMethod,
+       COUNT(*) AS so_dong, SUM(p.amount) AS so_tien
+FROM kv_invoice_payments p
+JOIN kv_invoices i ON i.id = p.invoiceId
+WHERE i.purchaseDate >= CURDATE() - INTERVAL 7 DAY
+GROUP BY DATE(i.purchaseDate), p.paymentMethod
+ORDER BY ngay DESC;
+```

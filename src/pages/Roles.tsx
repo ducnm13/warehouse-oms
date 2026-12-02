@@ -47,6 +47,7 @@ const RESOURCE_META: Record<string, string> = {
 	audit: "Nhật ký hoạt động",
 	devtools: "Công cụ phát triển",
 	chat: "Tin nhắn nội bộ",
+	kiotviet: "KiotViet",
 	system: "Hệ thống",
 };
 

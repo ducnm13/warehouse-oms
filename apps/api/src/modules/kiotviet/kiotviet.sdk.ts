@@ -793,6 +793,7 @@ class KiotVietSdk {
         toDate: query.lastModifiedTo,
         branchIds: query.branchIds?.length ? query.branchIds : undefined,
         includePayment: query.includePayment ?? true,
+        includeInvoiceDetails: true,
       },
       { maxPages: query.maxPages, orderBy: "id" },
     );

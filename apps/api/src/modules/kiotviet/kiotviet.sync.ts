@@ -189,6 +189,12 @@ async function runResourceSyncUnlocked(
       }
       if (options.branchIds?.length) params.branchIds = options.branchIds;
       if (key === "products") params.includeInventory = true;
+      if (key === "invoices") {
+        // KiotViet chỉ trả dòng hàng + thanh toán khi bật includePayment.
+        // Thiếu tham số này thì "Món đã bán" và "Cơ cấu thanh toán" sẽ trống.
+        params.includePayment = true;
+        params.includeInvoiceDetails = true;
+      }
 
       // Xử lý theo từng trang để tiến độ được lưu dần và không giữ toàn bộ
       // dữ liệu lớn (vd. 50k khách hàng) trong RAM.
@@ -300,6 +306,108 @@ export async function runTransactionSync(options: KiotVietSyncRunOptions = {}) {
 
 export async function runMarketingSync(options: KiotVietSyncRunOptions = {}) {
   return runGroupSync("marketing", options);
+}
+
+/**
+ * Làm mới dòng hàng + thanh toán của các hóa đơn gần đây.
+ *
+ * Danh sách hóa đơn chỉ trả `invoiceDetails`/`payments` khi bật includePayment.
+ * Trước đây backfill và worker không gửi tham số này nên bảng thanh toán trống.
+ * Hàm này chạy một lần sau khi server khởi động để dashboard có dữ liệu ngay,
+ * không đụng tới cursor đồng bộ.
+ */
+let invoiceDetailsRefreshRunning = false;
+
+export async function refreshRecentInvoiceDetails(days = 3) {
+  if (invoiceDetailsRefreshRunning) {
+    return { fetched: 0, processed: 0, failed: 0, skipped: true };
+  }
+  if (!isKiotVietConfigured()) {
+    return { fetched: 0, processed: 0, failed: 0, skipped: true };
+  }
+  invoiceDetailsRefreshRunning = true;
+  const safeDays = Math.max(1, Math.min(31, Math.floor(days)));
+  const to = new Date();
+  const from = new Date(to.getFullYear(), to.getMonth(), to.getDate() - (safeDays - 1), 0, 0, 0, 0);
+  const startedAt = new Date();
+  let fetched = 0;
+  let processed = 0;
+  let failed = 0;
+  const log = await prisma.kv_sync_logs.create({
+    data: {
+      syncKey: "refresh:invoices:details",
+      resource: "invoices",
+      status: "RUNNING",
+      message: `Làm mới dòng hàng/thanh toán ${safeDays} ngày gần nhất`,
+      startedAt,
+    },
+  });
+  try {
+    const summary = await kiotvietSdk.forEachPage<Record<string, any>>(
+      "/invoices",
+      {
+        fromPurchaseDate: formatKiotVietDateTime(from),
+        toPurchaseDate: formatKiotVietDateTime(to),
+        includePayment: true,
+        includeInvoiceDetails: true,
+      },
+      {
+        maxPages: kiotvietConfig().maxPages,
+        orderBy: "id",
+        onPage: async rows => {
+          for (const raw of rows) {
+            if (!raw || typeof raw !== "object") continue;
+            try {
+              await RESOURCE_HANDLERS.invoices.upsert(raw);
+              processed += 1;
+            } catch (error: any) {
+              failed += 1;
+              console.error("[kiotviet-sync] refresh invoice failed:", error?.message || error);
+            }
+          }
+          fetched += rows.length;
+        },
+      },
+    );
+    const status = failed ? "PARTIAL" : "SUCCESS";
+    const message = `${processed}/${summary.total ?? fetched} hóa đơn ${safeDays} ngày gần nhất${failed ? `, ${failed} lỗi` : ""}`;
+    await prisma.kv_sync_logs
+      .update({
+        where: { id: log.id },
+        data: {
+          status,
+          message,
+          fetched,
+          processed,
+          failed,
+          finishedAt: new Date(),
+          durationMs: Date.now() - startedAt.getTime(),
+        },
+      })
+      .catch(() => undefined);
+    console.log(`[kiotviet-sync] refresh invoice details: ${message}`);
+    return { fetched, processed, failed, skipped: false };
+  } catch (error: any) {
+    const message = error?.message || "Làm mới hóa đơn gần đây thất bại";
+    await prisma.kv_sync_logs
+      .update({
+        where: { id: log.id },
+        data: {
+          status: "ERROR",
+          message: String(message).slice(0, 500),
+          fetched,
+          processed,
+          failed,
+          finishedAt: new Date(),
+          durationMs: Date.now() - startedAt.getTime(),
+        },
+      })
+      .catch(() => undefined);
+    console.warn("[kiotviet-sync] refresh invoice details failed:", message);
+    return { fetched, processed, failed, skipped: false, error: message };
+  } finally {
+    invoiceDetailsRefreshRunning = false;
+  }
 }
 
 /** Đồng bộ toàn bộ các phân hệ hoạt động (dùng cho nút "Đồng bộ ngay"). */
@@ -428,6 +536,9 @@ async function runBackfillMonth(
       // Lọc theo ngày giao dịch để mỗi tháng là một khoảng độc lập.
       params.fromPurchaseDate = formatKiotVietDateTime(from);
       params.toPurchaseDate = formatKiotVietDateTime(to);
+      // Trả kèm dòng hàng + thanh toán để dashboard có dữ liệu ngay.
+      params.includePayment = true;
+      params.includeInvoiceDetails = true;
     } else if (handler.supportsLastModified) {
       params.lastModifiedFrom = formatKiotVietDateTime(from);
       params.toDate = formatKiotVietDateTime(to);

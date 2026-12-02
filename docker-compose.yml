@@ -1,0 +1,49 @@
+# Chạy app:            docker compose up -d --build app
+# Chạy kèm Cloudflare:  docker compose --profile tunnel up -d --build
+#
+# Lưu ý DATABASE_URL trong .env:
+#   - MySQL chạy trên VPS (ngoài Docker): mysql://user:pass@host.docker.internal:3306/db
+#   - MySQL chạy trong Docker:            mysql://user:pass@mysql:3306/db
+# Không dùng 127.0.0.1 cho MySQL trên host vì trong container đó là chính container.
+
+services:
+  app:
+    build:
+      context: .
+    image: challenge-erp:latest
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      # Chỉ mở nội bộ; nginx/cloudflared phía trước sẽ proxy vào.
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./logs:/app/logs
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    profiles: ["tunnel"]
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      app:
+        condition: service_healthy

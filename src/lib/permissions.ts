@@ -72,7 +72,9 @@ export const getModuleAccess = (
 		costing: adminLevel && has("costing.view"),
 		assembly: has("assembly.view"),
 		technical: adminLevel && has("technical.view"),
-		kiotviet: adminLevel && has("kiotviet.view"),
+		// Chỉ cần quyền kiotviet.view: user có thể được gán thêm vai trò
+		// "Xem KiotViet" bên cạnh vai trò chính mà không phải là admin.
+		kiotviet: has("kiotviet.view"),
 		reports: has("report.view"),
 		users: has("iam.manage"),
 		roles: has("iam.manage"),

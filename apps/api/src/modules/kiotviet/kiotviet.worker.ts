@@ -1,6 +1,6 @@
 import { prisma } from "@challenge/database";
 import { isKiotVietConfigured, kiotvietConfig } from "./kiotviet.client";
-import { runMarketingSync, runMasterSync, runTransactionSync } from "./kiotviet.sync";
+import { runMarketingSync, runMasterSync, runTransactionSync, refreshRecentInvoiceDetails } from "./kiotviet.sync";
 
 let transactionTimer: NodeJS.Timeout | null = null;
 let masterTimer: NodeJS.Timeout | null = null;
@@ -100,10 +100,15 @@ export function startKiotVietSyncWorker() {
 
   initialTimer = setTimeout(() => {
     initialTimer = null;
-    void runMaster();
-    void runTransactions();
-    masterTimer = setInterval(() => void runMaster(), masterMs);
-    transactionTimer = setInterval(() => void runTransactions(), transactionMs);
+    void (async () => {
+      // Sau khi deploy/khởi động lại, làm mới dòng hàng + thanh toán của hóa đơn
+      // vài ngày gần nhất để "Món đã bán" và "Cơ cấu thanh toán" có dữ liệu ngay.
+      await refreshRecentInvoiceDetails(3).catch(() => undefined);
+      void runMaster();
+      void runTransactions();
+      masterTimer = setInterval(() => void runMaster(), masterMs);
+      transactionTimer = setInterval(() => void runTransactions(), transactionMs);
+    })();
   }, Math.min(10_000, transactionMs));
 }
 

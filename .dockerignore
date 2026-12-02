@@ -1,0 +1,13 @@
+node_modules
+dist
+.git
+.gitignore
+.history
+logs
+*.log
+.env
+.env.*
+!.env.example
+notes.txt
+scripts/kv-*.mjs
+scripts/kv-truncate-test.ts
