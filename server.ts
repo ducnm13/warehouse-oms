@@ -76,9 +76,51 @@ ${allocationText}
 	}
 }
 
+/**
+ * Cấu hình MySQL cho các route legacy dùng mysql2.
+ *
+ * Prisma đọc `DATABASE_URL`, còn pool bên dưới trước đây chỉ đọc `DB_*`. Trên
+ * VPS nếu chỉ khai báo `DATABASE_URL` (như tài liệu deploy) thì pool sẽ trỏ sai
+ * database/user. Ưu tiên parse `DATABASE_URL` để cả hai dùng chung một nguồn.
+ */
+function legacyDatabaseConfig() {
+	const url = process.env.DATABASE_URL;
+	if (url) {
+		try {
+			const parsed = new URL(url);
+			const database = decodeURIComponent(parsed.pathname.replace(/^\//, ""));
+			if (parsed.hostname && database) {
+				return {
+					host: parsed.hostname,
+					port: parsed.port ? Number(parsed.port) : 3306,
+					user: decodeURIComponent(parsed.username),
+					password: decodeURIComponent(parsed.password),
+					database,
+				};
+			}
+		} catch {
+			// DATABASE_URL không hợp lệ: dùng tiếp biến DB_* bên dưới.
+		}
+	}
+	return {
+		host: process.env.DB_HOST || process.env.HOST || "localhost",
+		port: process.env.DB_PORT ? Number(process.env.DB_PORT) : 3306,
+		user: process.env.DB_USER || "root",
+		password: process.env.DB_PASS || "",
+		database: process.env.DB_NAME || "warehouse_oms_v2",
+	};
+}
+
 async function startServer() {
 	const app = express();
 	const PORT = Number(process.env.PORT) || 3000;
+
+	// Chạy sau nginx/Cloudflare thì bật TRUST_PROXY=1 để req.ip lấy từ
+	// X-Forwarded-For (dùng cho audit log đăng nhập). Không bật khi app lộ trực tiếp.
+	const trustProxy = process.env.TRUST_PROXY;
+	if (trustProxy === "true") app.set("trust proxy", 1);
+	else if (trustProxy && Number.isFinite(Number(trustProxy))) app.set("trust proxy", Number(trustProxy));
+	else if (trustProxy) app.set("trust proxy", trustProxy);
 
 	// Webhook KiotViet cần đọc raw body để xác thực X-Hub-Signature, phải đặt
 	// TRƯỚC express.json. Handler trả 200 ngay rồi xử lý nền trong < 5 giây.
@@ -95,13 +137,9 @@ async function startServer() {
 		express.static(path.join(process.cwd(), "template_xlsx")),
 	);
 
-	// Database setup - Kết nối MySQL
+	// Database setup - Kết nối MySQL (pool legacy dùng chung DATABASE_URL với Prisma)
 	const pool = mysql.createPool({
-		host: process.env.HOST || "localhost",
-		port: process.env.DB_PORT ? Number(process.env.DB_PORT) : 3306,
-		user: process.env.DB_USER || "root",
-		password: process.env.DB_PASS || "",
-		database: process.env.DB_NAME || "warehouse_oms_v2",
+		...legacyDatabaseConfig(),
 		waitForConnections: true,
 		connectionLimit: 10,
 		queueLimit: 0,

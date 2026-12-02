@@ -5,6 +5,10 @@
 // nếu chạy cluster nhiều instance sẽ bị xử lý trùng sự kiện.
 //
 // Biến môi trường đọc từ file .env ở thư mục gốc dự án (server.ts tự load dotenv).
+//
+// Không cần Docker: PM2 chạy trực tiếp trên host, MySQL dùng bản cài sẵn của VPS.
+// `interpreter_args: "--import tsx"` nghĩa là tsx phải còn trong node_modules,
+// nên cài bằng `npm ci` (không dùng `--omit=dev`).
 
 module.exports = {
   apps: [
