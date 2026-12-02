@@ -387,6 +387,26 @@ Checklist cho KiotViet:
 - Đồng bộ chủ động chỉ cần VPS ra được HTTPS 443 tới `publicfnb.kiotapi.com`.
   Kiểm tra: `curl -I https://publicfnb.kiotapi.com`.
 
+### Lỗi certbot: `Error reading HTTP response body: reader size limit exceeded`
+
+Triệu chứng: `curl http://erp.challenge.io.vn/.well-known/acme-challenge/test`
+trả về **HTML của SPA** kèm header `x-powered-by: Express`. Nghĩa là request
+challenge đang bị Express/SPA nuốt thay vì nginx trả file.
+
+- **Có nginx**: thêm location ACME vào **cả block 80 và 443** (file mẫu đã có),
+  đặt trước `location /`, rồi:
+
+  ```bash
+  sudo mkdir -p /var/www/html/.well-known/acme-challenge
+  echo ok | sudo tee /var/www/html/.well-known/acme-challenge/test
+  sudo nginx -t && sudo systemctl reload nginx
+  curl -i http://erp.challenge.io.vn/.well-known/acme-challenge/test  # phải là "ok"
+  ```
+
+- **Dùng Cloudflare Tunnel**: HTTP-01 không đi tới nginx được. Dùng Cloudflare
+  Origin Certificate (SSL/TLS → Origin Server) hoặc xin cert bằng DNS-01
+  (`certbot --dns-cloudflare`), không dùng `--webroot`.
+
 ## 6. Cloudflare Tunnel
 
 Cloudflare Tunnel cho phép public website mà **không cần mở port 80/443** trên

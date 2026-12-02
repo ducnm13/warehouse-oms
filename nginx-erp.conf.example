@@ -47,8 +47,10 @@ server {
 
     # certbot --webroot dùng thư mục này; tạo trước bằng:
     #   sudo mkdir -p /var/www/html
-    location /.well-known/acme-challenge/ {
+    location ^~ /.well-known/acme-challenge/ {
         root /var/www/html;
+        default_type text/plain;
+        try_files $uri =404;
     }
 
     location / {
@@ -77,6 +79,16 @@ server {
 
     # Webhook KiotViet tối đa 5 MB ở app; 25 MB để import Excel không bị 413.
     client_max_body_size 25m;
+
+    # ACME challenge cho certbot --webroot.
+    # Phải có ở CẢ block 80 và 443: nếu Cloudflare bật "Always Use HTTPS",
+    # Let's Encrypt sẽ theo redirect sang HTTPS và rơi vào block này.
+    # Đặt trước location / để không bị SPA của Express nuốt mất.
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/html;
+        default_type text/plain;
+        try_files $uri =404;
+    }
 
     # Gzip cho SPA/JSON (không nén request body nên chữ ký webhook không đổi).
     gzip on;
