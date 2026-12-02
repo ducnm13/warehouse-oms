@@ -5,10 +5,18 @@
 # App do PM2 chạy ở 127.0.0.1:3000; KHÔNG mở port 3000 ra ngoài.
 #
 # Cài đặt:
+#   sudo cp nginx-websocket-upgrade.conf.example /etc/nginx/conf.d/websocket-upgrade.conf
 #   sudo cp nginx-erp.conf.example /etc/nginx/sites-available/challenge-erp
 #   sudo ln -sf /etc/nginx/sites-available/challenge-erp /etc/nginx/sites-enabled/challenge-erp
 #   sudo rm -f /etc/nginx/sites-enabled/default
 #   sudo nginx -t && sudo systemctl reload nginx
+#
+# Nhiều tên miền / nhiều cổng:
+#   - Mỗi domain tạo một file riêng trong sites-available, đổi server_name,
+#     ssl_certificate và proxy_pass (ví dụ app2 -> 127.0.0.1:3001).
+#   - KHÔNG copy khối `map` vào từng file: khai báo một lần trong
+#     /etc/nginx/conf.d/websocket-upgrade.conf (xem file .example đi kèm),
+#     nếu không nginx báo "duplicate variable $connection_upgrade".
 #
 # HTTPS — chọn 1 trong 2:
 #   A) Chưa có chứng chỉ (khuyến nghị):
@@ -25,25 +33,31 @@
 #   - Không rewrite body: chữ ký X-Hub-Signature tính trên body thô.
 #   - client_max_body_size phải >= 5 MB (giới hạn webhook trong app).
 #   - Webhook đăng ký: https://erp.challenge.io.vn/api/webhooks/kiotviet
-#   - Bật TRUST_PROXY=1 trong .env để app ghi log đúng IP người dùng.
+#   - Bật TRUST_PROXY trong .env: nginx expose trực tiếp -> 1; nếu đi
+#     Cloudflare Tunnel -> nginx -> app thì đặt 2 (2 lớp proxy).
 #
 # Nếu dùng Cloudflare Tunnel trỏ thẳng vào app thì KHÔNG cần file này.
 # ============================================================================
 
 # Header nâng cấp WebSocket cho Socket.IO (/api/v1/socket.io).
-# `map` phải nằm trong context http — file trong sites-enabled đã thoả.
-map $http_upgrade $connection_upgrade {
-    default upgrade;
-    ''      close;
-}
+# `map` được khai báo MỘT LẦN trong /etc/nginx/conf.d/websocket-upgrade.conf
+# (xem nginx-websocket-upgrade.conf.example). Không khai báo lại ở đây để có
+# thể copy file này cho nhiều domain mà không bị lỗi duplicate variable.
+#
+# Nếu chưa cài file map, nginx sẽ báo:
+#   unknown "connection_upgrade" variable
 
 # ---------------------------------------------------------------------------
-# HTTP: chỉ phục vụ ACME challenge rồi chuyển hết sang HTTPS.
+# HTTP: phục vụ ACME challenge, chuyển hướng trình duyệt sang HTTPS, và vẫn
+# proxy được khi đứng sau Cloudflare Tunnel (cloudflared -> nginx:80).
 # Dùng 308 để giữ nguyên method + body (301/302 có thể biến POST thành GET).
 # ---------------------------------------------------------------------------
 server {
     listen 80;
     server_name erp.challenge.io.vn;
+
+    # Cùng giới hạn với block 443 (import Excel qua tunnel).
+    client_max_body_size 25m;
 
     # certbot --webroot dùng thư mục này; tạo trước bằng:
     #   sudo mkdir -p /var/www/html
@@ -53,8 +67,34 @@ server {
         try_files $uri =404;
     }
 
-    location / {
+    # Client vào trực tiếp bằng HTTP -> chuyển sang HTTPS.
+    # Đứng sau Cloudflare Tunnel, request đã là HTTPS ở edge và cloudflared
+    # gửi X-Forwarded-Proto: https, nên KHÔNG redirect để tránh vòng lặp
+    # https -> tunnel -> nginx:80 -> https -> ...
+    if ($http_x_forwarded_proto = "") {
         return 308 https://$host$request_uri;
+    }
+    if ($http_x_forwarded_proto = "http") {
+        return 308 https://$host$request_uri;
+    }
+
+    # Nhánh này dùng khi Cloudflare Tunnel trỏ vào nginx:80 (không cần cert
+    # trên VPS). Nếu chỉ expose trực tiếp thì client đã bị redirect ở trên.
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        # Giữ nguyên https do Cloudflare gửi; không ghi đè bằng $scheme (http).
+        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
     }
 }
 

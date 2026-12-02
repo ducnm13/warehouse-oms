@@ -285,62 +285,36 @@ Ba lỗi cấu hình hay gặp:
 
 ### Cấu hình chuẩn (app PM2 ở `127.0.0.1:3000`)
 
-File mẫu đầy đủ nằm trong repo: **`nginx-erp.conf.example`**. Chỉ cần copy và
-đổi `server_name`:
+File mẫu đầy đủ trong repo:
+
+- `nginx-erp.conf.example` — site ERP: 80 + 443, ACME challenge, webhook KiotViet,
+  WebSocket, timeout cho backfill.
+- `nginx-websocket-upgrade.conf.example` — khai báo `map` dùng chung **một lần**
+  cho mọi site.
 
 ```bash
+sudo cp nginx-websocket-upgrade.conf.example /etc/nginx/conf.d/websocket-upgrade.conf
 sudo cp nginx-erp.conf.example /etc/nginx/sites-available/challenge-erp
 sudo ln -sf /etc/nginx/sites-available/challenge-erp /etc/nginx/sites-enabled/challenge-erp
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-Lần đầu chưa có chứng chỉ: tạm comment block `server { listen 443 ... }`, reload,
-chạy `sudo certbot --nginx -d erp.challenge.io.vn` rồi bỏ comment. Nội dung rút
-gọn:
+Lần đầu chưa có chứng chỉ: tạm comment block `server { listen 443 ... }` trong
+file site, reload, chạy `sudo certbot --nginx -d erp.challenge.io.vn` rồi bỏ
+comment.
 
-```nginx
-map $http_upgrade $connection_upgrade {
-    default upgrade;
-    ''      close;
-}
+### Nhiều tên miền / nhiều cổng
 
-server {
-    listen 80;
-    server_name erp.challenge.io.vn;
-    # 308 giữ nguyên method + body nếu có client POST qua HTTP
-    return 308 https://$host$request_uri;
-}
-
-server {
-    listen 443 ssl http2;
-    server_name erp.challenge.io.vn;
-
-    ssl_certificate     /etc/letsencrypt/live/erp.challenge.io.vn/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/erp.challenge.io.vn/privkey.pem;
-
-    # Webhook KiotViet tối đa 5 MB ở app; để 25 MB cho import Excel.
-    client_max_body_size 25m;
-
-    location / {
-        proxy_pass http://127.0.0.1:3000;
-        proxy_http_version 1.1;
-
-        # WebSocket cho /api/v1/socket.io (dashboard realtime)
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection $connection_upgrade;
-
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-
-        # Backfill / đồng bộ thủ công có thể chạy lâu
-        proxy_read_timeout 300s;
-        proxy_send_timeout 300s;
-    }
-}
-```
+- Mỗi domain một file trong `sites-available`; đổi `server_name`,
+  `ssl_certificate` và `proxy_pass` sang cổng tương ứng (`3000`, `3001`, ...).
+- **Không copy `map $http_upgrade $connection_upgrade` vào từng file.** Chỉ khai
+  báo một lần trong `/etc/nginx/conf.d/websocket-upgrade.conf`, nếu không nginx
+  báo `duplicate variable "$connection_upgrade"`.
+- Nếu nginx đứng sau Cloudflare Tunnel: cho tunnel trỏ `http://127.0.0.1:80`.
+  File mẫu đã bỏ redirect khi `X-Forwarded-Proto: https` nên không bị vòng lặp.
+  Trường hợp này không cần block 443/chứng chỉ; có thể comment để `nginx -t`
+  không đòi file cert.
 
 Ghi chú:
 
@@ -363,8 +337,10 @@ location = /api/webhooks/kiotviet {
 
 - Nginx forward header `X-Hub-Signature` mặc định. Không bật
   `proxy_pass_request_headers off` và không dùng module rewrite body.
-- Chạy sau nginx thì thêm `TRUST_PROXY=1` vào `.env` để `req.ip` (audit log đăng
-  nhập) lấy từ `X-Forwarded-For` thay vì `127.0.0.1`.
+- Chạy sau nginx thì thêm `TRUST_PROXY` vào `.env` để `req.ip` (audit log đăng
+  nhập) lấy từ `X-Forwarded-For` thay vì `127.0.0.1`:
+  - nginx expose trực tiếp: `TRUST_PROXY=1`
+  - Cloudflare Tunnel → nginx → app: `TRUST_PROXY=2` (cloudflared + nginx)
 - Chỉ mở 80/443 ra ngoài; chặn 3000: `sudo ufw allow 80,443/tcp` và
   `sudo ufw deny 3000`.
 - Nếu dùng Cloudflare Tunnel trỏ thẳng vào app thì **không cần nginx**. Nếu vẫn

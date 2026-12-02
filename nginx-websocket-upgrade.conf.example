@@ -1,0 +1,17 @@
+# ============================================================================
+# Khai báo MỘT LẦN cho toàn bộ nginx (context http).
+#
+# Cài đặt:
+#   sudo cp nginx-websocket-upgrade.conf.example /etc/nginx/conf.d/websocket-upgrade.conf
+#
+# Vì sao tách riêng: `map` chỉ được định nghĩa một lần. Nếu mỗi file site
+# (erp, api, app2...) đều copy khối này, nginx sẽ báo:
+#   nginx: [emerg] duplicate variable "$connection_upgrade"
+#
+# Dùng cho Socket.IO của ERP (/api/v1/socket.io) và mọi WebSocket khác.
+# ============================================================================
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
