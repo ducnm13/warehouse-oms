@@ -4,6 +4,11 @@ dist/
 coverage/
 .DS_Store
 *.log
+logs/
 backups/
 .env*
 !.env.example
+
+# Lịch sử editor và cache Vite không đưa vào repo
+.history/
+.vite/

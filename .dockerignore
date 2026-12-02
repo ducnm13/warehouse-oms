@@ -3,11 +3,10 @@ dist
 .git
 .gitignore
 .history
+.vite
 logs
 *.log
 .env
 .env.*
 !.env.example
 notes.txt
-scripts/kv-*.mjs
-scripts/kv-truncate-test.ts
