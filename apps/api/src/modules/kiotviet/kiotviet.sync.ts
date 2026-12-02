@@ -800,25 +800,20 @@ export async function getSyncOverview(limit = 30) {
     };
   });
 
-  const logViews: KiotVietSyncLogView[] = logs.map(entry => {
-    const definition = KIOTVIET_RESOURCES[entry.resource as KiotVietResourceKey];
-    // Log 404 lịch sử của phân hệ chưa mở: hiển thị SKIPPED thay vì ERROR.
-    const unsupportedError = definition?.supported === false && entry.status === "ERROR";
-    return {
+  const logViews: KiotVietSyncLogView[] = logs
+    .filter(entry => KIOTVIET_RESOURCES[entry.resource as KiotVietResourceKey]?.supported !== false)
+    .map(entry => ({
       id: String(entry.id),
-      resource: definition?.label ?? entry.resource,
-      status: unsupportedError ? "SKIPPED" : entry.status,
-      message: unsupportedError
-        ? "Endpoint chưa mở trên tenant KiotViet FnB hiện tại"
-        : entry.message,
+      resource: KIOTVIET_RESOURCES[entry.resource as KiotVietResourceKey]?.label ?? entry.resource,
+      status: entry.status,
+      message: entry.message,
       fetched: toNumber(entry.fetched),
       processed: toNumber(entry.processed),
       failed: toNumber(entry.failed),
       durationMs: toNumber(entry.durationMs),
       startedAt: entry.startedAt.toISOString(),
       finishedAt: entry.finishedAt ? entry.finishedAt.toISOString() : null,
-    };
-  });
+    }));
 
   const summary = cursorViews.reduce(
     (accumulator, item) => {

@@ -166,7 +166,9 @@ export default function KiotVietWorkspace() {
 		return map;
 	}, [resources]);
 	const pickResources = (keys: string[]) =>
-		keys.map(key => resourcesByKey.get(key)).filter((item): item is KiotVietResourceMeta => Boolean(item));
+		keys
+			.map(key => resourcesByKey.get(key))
+			.filter((item): item is KiotVietResourceMeta => Boolean(item) && item.supported !== false);
 
 	const tabs: Array<{ key: TabKey; label: string; icon: React.FC<any> }> = [
 		{ key: "overview", label: "Tổng quan chuỗi", icon: LayoutDashboard },
@@ -183,8 +185,8 @@ export default function KiotVietWorkspace() {
 				<div>
 					<h1>Không gian KiotViet FnB</h1>
 					<p>
-						Đồng bộ 2 chiều 26 phân hệ KiotViet FnB: danh mục nền tảng, bán hàng &amp; kho, tài
-						chính, khuyến mãi và QR động.
+						Đồng bộ 2 chiều các phân hệ KiotViet FnB đang mở cho tenant: bán hàng &amp; kho,
+						thực đơn, khách hàng, chi nhánh và nhân viên.
 					</p>
 				</div>
 			</div>
@@ -225,7 +227,7 @@ export default function KiotVietWorkspace() {
 				<KiotVietResourceBrowser
 					resources={pickResources(TAB_RESOURCE_KEYS.sales)}
 					branches={branches}
-					description="Hóa đơn, đặt hàng, trả hàng và giao dịch QR realtime"
+					description="Hóa đơn bán hàng"
 				/>
 			) : null}
 
@@ -233,7 +235,7 @@ export default function KiotVietWorkspace() {
 				<KiotVietResourceBrowser
 					resources={pickResources(TAB_RESOURCE_KEYS.supply)}
 					branches={branches}
-					description="Tồn kho theo chi nhánh, nhập hàng, chuyển kho và nhà cung cấp"
+					description="Tồn kho theo chi nhánh"
 				/>
 			) : null}
 
@@ -241,7 +243,7 @@ export default function KiotVietWorkspace() {
 				<KiotVietResourceBrowser
 					resources={pickResources(TAB_RESOURCE_KEYS.menu)}
 					branches={branches}
-					description="Hàng hóa/thực đơn, nhóm hàng, bảng giá, thuộc tính và thu khác"
+					description="Hàng hóa/thực đơn và nhóm hàng"
 				/>
 			) : null}
 
@@ -249,7 +251,7 @@ export default function KiotVietWorkspace() {
 				<KiotVietResourceBrowser
 					resources={pickResources(TAB_RESOURCE_KEYS.customers)}
 					branches={branches}
-					description="Khách hàng, nhóm khách hàng, coupon, voucher, kênh bán và địa bàn"
+					description="Khách hàng"
 				/>
 			) : null}
 
@@ -264,7 +266,7 @@ export default function KiotVietWorkspace() {
 					<KiotVietResourceBrowser
 						resources={pickResources(TAB_RESOURCE_KEYS.finance)}
 						branches={branches}
-						description="Sổ quỹ, tài khoản ngân hàng, thiết lập cửa hàng, chi nhánh và nhân viên"
+						description="Chi nhánh và nhân viên"
 					/>
 				</div>
 			) : null}
@@ -281,6 +283,8 @@ function SyncMonitor({ canManage }: { canManage: boolean }) {
 	});
 
 	const data = overview.data?.data;
+	// Chỉ hiển thị phân hệ KiotViet đã mở cho tenant; ẩn hoàn toàn phân hệ 404.
+	const cursors = (data?.cursors || []).filter(cursor => cursor.supported !== false);
 
 	const fullSync = useMutation({
 		mutationFn: (full: boolean) =>
@@ -401,7 +405,7 @@ function SyncMonitor({ canManage }: { canManage: boolean }) {
 									</td>
 								</tr>
 							</tbody>
-						) : !data?.cursors.length ? (
+						) : !cursors.length ? (
 							<tbody>
 								<tr>
 									<td colSpan={6} className="py-12 text-center text-slate-400">
@@ -411,7 +415,7 @@ function SyncMonitor({ canManage }: { canManage: boolean }) {
 							</tbody>
 						) : (
 							<tbody>
-								{(data?.cursors || []).map(cursor => (
+								{cursors.map(cursor => (
 									<tr key={cursor.resource}>
 										<td>
 											<b>{cursor.label}</b>
