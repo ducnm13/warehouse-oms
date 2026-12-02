@@ -409,6 +409,11 @@ challenge đang bị Express/SPA nuốt thay vì nginx trả file.
 
 ## 6. Cloudflare Tunnel
 
+> **Tunnel trỏ thẳng `http://localhost:3000`:** không cần nginx, không cần
+> certbot hay chứng chỉ trên VPS. Cloudflare lo TLS ở edge; `cloudflared` nối
+> tới app bằng HTTP nội bộ. Đặt SSL/TLS mode = **Full** (không dùng Flexible).
+> Chỉ dùng certbot khi bạn cần truy cập trực tiếp không qua Cloudflare.
+
 Cloudflare Tunnel cho phép public website mà **không cần mở port 80/443** trên
 VPS. Rất phù hợp khi VPS bị chặn port hoặc IP thay đổi.
 
