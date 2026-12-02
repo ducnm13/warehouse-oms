@@ -36,8 +36,21 @@ export type KiotVietQueryDefinition = {
   };
   /** Quan hệ Prisma sẵn có (chỉ hóa đơn khai báo FK trong schema). */
   include?: AnyRecord;
-  /** Bảng con chưa khai báo quan hệ Prisma -> nạp thủ công ở API chi tiết. */
-  child?: { model: string; fk: string; orderBy?: AnyRecord[] };
+  /** Bảng con chưa khai báo quan hệ Prisma -> nạp thủ công ở API danh sách/chi tiết. */
+  child?: {
+    model: string;
+    fk: string;
+    orderBy?: AnyRecord[];
+    lookups?: KiotVietLookup[];
+  };
+  /** Bảng con bổ sung (vd. thanh toán phiếu nhập) gắn vào field `as`. */
+  extraChildren?: Array<{
+    model: string;
+    fk: string;
+    as: string;
+    orderBy?: AnyRecord[];
+    lookups?: KiotVietLookup[];
+  }>;
   /** Tra cứu tên cho các cột id (productId, branchId, ...). */
   lookups?: KiotVietLookup[];
   defaultOrderBy?: AnyRecord[];
@@ -238,9 +251,18 @@ export const RESOURCE_QUERIES: Record<KiotVietResourceKey, KiotVietQueryDefiniti
       branchField: "branchId",
       dateField: "orderDate",
       statusField: "status",
-      searchFields: ["code", "supplierName"],
+      searchFields: ["code", "supplierName", "purchaseName"],
     },
-    child: { model: "kv_purchase_order_items", fk: "purchaseOrderId", orderBy: childOrder },
+    lookups: [branchLookup],
+    child: { model: "kv_purchase_order_items", fk: "purchaseOrderId", orderBy: childOrder, lookups: [productLookup] },
+    extraChildren: [
+      {
+        model: "kv_purchase_order_payments",
+        fk: "purchaseOrderId",
+        as: "payments",
+        orderBy: [{ paidDate: "asc" }, { id: "asc" }],
+      },
+    ],
     defaultOrderBy: [{ orderDate: "desc" }, { id: "desc" }],
   },
   transfers: {
@@ -248,7 +270,7 @@ export const RESOURCE_QUERIES: Record<KiotVietResourceKey, KiotVietQueryDefiniti
     model: "kv_transfers",
     idType: "bigint",
     filters: { dateField: "transferDate", statusField: "status", searchFields: ["code", "note"] },
-    child: { model: "kv_transfer_items", fk: "transferId", orderBy: childOrder },
+    child: { model: "kv_transfer_items", fk: "transferId", orderBy: childOrder, lookups: [productLookup] },
     lookups: [
       { localKey: "fromBranchId", model: "kv_branches", asName: "fromBranchName" },
       { localKey: "toBranchId", model: "kv_branches", asName: "toBranchName" },

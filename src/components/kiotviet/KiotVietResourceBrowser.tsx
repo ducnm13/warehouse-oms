@@ -218,19 +218,22 @@ const RESOURCE_SCHEMAS: Record<string, ResourceSchema> = {
 	purchaseOrders: {
 		fields: [
 			{ key: "code", label: "Mã nhập hàng", type: "code" },
-			{ key: "orderDate", label: "Thời gian", type: "date" },
+			{ key: "orderDate", label: "Ngày nhập", type: "date" },
 			{ key: "supplierName", label: "Nhà cung cấp" },
-			{ key: "status", label: "Trạng thái" },
+			{ key: "purchaseName", label: "Người nhập" },
+			{ key: "statusValue", label: "Trạng thái" },
+			{ key: "totalTax", label: "Thuế", type: "money", align: "right" },
 			{ key: "total", label: "Tổng tiền", type: "money", align: "right" },
 		],
 	},
 	transfers: {
 		fields: [
 			{ key: "code", label: "Mã chuyển", type: "code" },
-			{ key: "transferDate", label: "Thời gian", type: "date" },
+			{ key: "transferDate", label: "Ngày chuyển", type: "date" },
 			{ key: "fromBranchName", label: "Từ chi nhánh" },
 			{ key: "toBranchName", label: "Đến chi nhánh" },
-			{ key: "status", label: "Trạng thái" },
+			{ key: "createdByName", label: "Người tạo" },
+			{ key: "statusValue", label: "Trạng thái" },
 			{ key: "total", label: "Tổng tiền", type: "money", align: "right" },
 		],
 	},
@@ -580,6 +583,8 @@ export default function KiotVietResourceBrowser({
 	const childItems: Record<string, any>[] = Array.isArray(detail?.items) ? detail.items : [];
 
 	const isInvoiceBill = selectedKey === "invoices";
+	const isPurchaseOrder = selectedKey === "purchaseOrders";
+	const isTransfer = selectedKey === "transfers";
 	const detailBranch = detail
 		? branches.find(branch => String(branch.id) === String(detail.branchId))
 		: undefined;
@@ -587,6 +592,13 @@ export default function KiotVietResourceBrowser({
 	const invoicePayments: Record<string, any>[] = Array.isArray(detail?.payments)
 		? detail.payments
 		: [];
+	const orderPayments: Record<string, any>[] = isPurchaseOrder && Array.isArray(detail?.payments)
+		? detail.payments
+		: [];
+	const orderPaymentsTotal = orderPayments.reduce(
+		(sum, payment) => sum + Number(payment.amount || 0),
+		0,
+	);
 	// Một số hóa đơn FnB có subTotal = 0 dù vẫn có dòng hàng; tính lại từ items.
 	const invoiceItemsTotal = invoiceItems.reduce(
 		(sum, item) => sum + Number(item.total || 0),
@@ -1070,18 +1082,73 @@ export default function KiotVietResourceBrowser({
 									))}
 								</div>
 
-								{childItems.length ? (
+								{isPurchaseOrder && orderPayments.length ? (
 									<div className="px-5 pb-5">
-										<h3 className="mb-2 text-[13px] font-bold text-slate-700">Dòng chi tiết</h3>
+										<div className="mb-2 flex items-center justify-between">
+											<h3 className="text-[13px] font-bold text-slate-700">Thanh toán</h3>
+											<span className="text-[12.5px] font-semibold text-slate-600">
+												Tổng: {money(orderPaymentsTotal)}
+											</span>
+										</div>
 										<div className="overflow-x-auto rounded-xl border border-slate-100">
 											<table className="erp-table">
 												<thead>
 													<tr>
-														<th>Hàng hóa</th>
-														<th className="text-right">SL</th>
-														<th className="text-right">Đơn giá</th>
-														<th className="text-right">Thành tiền</th>
+														<th>Phương thức</th>
+														<th>Ngày</th>
+														<th className="text-right">Số tiền</th>
+														<th>Trạng thái</th>
 													</tr>
+												</thead>
+												<tbody>
+													{orderPayments.map((payment, index) => (
+														<tr key={String(payment.id ?? index)}>
+															<td>{payment.paymentMethod || payment.methodName || "—"}</td>
+															<td>{payment.paidDate ? formatDateTime(payment.paidDate) : "—"}</td>
+															<td className="text-right font-semibold">{money(payment.amount)}</td>
+															<td>{payment.statusValue || "—"}</td>
+														</tr>
+													))}
+												</tbody>
+											</table>
+										</div>
+									</div>
+								) : null}
+
+								{childItems.length ? (
+									<div className="px-5 pb-5">
+										<h3 className="mb-2 text-[13px] font-bold text-slate-700">
+											{isTransfer ? "Hàng hóa chuyển" : "Dòng chi tiết"}
+										</h3>
+										<div className="overflow-x-auto rounded-xl border border-slate-100">
+											<table className="erp-table">
+												<thead>
+													{isTransfer ? (
+														<tr>
+															<th>Hàng hóa</th>
+															<th className="text-right">SL chuyển</th>
+															<th className="text-right">SL nhận</th>
+															<th className="text-right">Đơn giá</th>
+															<th className="text-right">Tổng chuyển</th>
+															<th className="text-right">Tổng nhận</th>
+														</tr>
+													) : isPurchaseOrder ? (
+														<tr>
+															<th>Hàng hóa</th>
+															<th className="text-right">SL</th>
+															<th className="text-right">Đơn giá</th>
+															<th className="text-right">Chiết khấu</th>
+															<th className="text-right">Thuế</th>
+															<th className="text-right">Thành tiền</th>
+														</tr>
+													) : (
+														<tr>
+															<th>Hàng hóa</th>
+															<th className="text-right">SL</th>
+															<th className="text-right">Đơn giá</th>
+															<th className="text-right">Thành tiền</th>
+														</tr>
+													)}
 												</thead>
 												<tbody>
 													{childItems.map((item, index) => (
@@ -1091,10 +1158,40 @@ export default function KiotVietResourceBrowser({
 																{item.unitName ? (
 																	<span className="text-slate-400"> · {item.unitName}</span>
 																) : null}
+																{item.serialNumbers ? (
+																	<span className="block text-[11px] text-slate-400">
+																		IMEI: {item.serialNumbers}
+																	</span>
+																) : null}
+																{item.batchName ? (
+																	<span className="block text-[11px] text-slate-400">
+																		Lô: {item.batchName}
+																	</span>
+																) : null}
 															</td>
-															<td className="text-right">{qty(item.quantity)}</td>
-															<td className="text-right">{money(item.price)}</td>
-															<td className="text-right font-semibold">{money(item.total)}</td>
+															{isTransfer ? (
+																<>
+																	<td className="text-right">{qty(item.sendQuantity || item.quantity)}</td>
+																	<td className="text-right">{qty(item.receiveQuantity || item.quantity)}</td>
+																	<td className="text-right">{money(item.price)}</td>
+																	<td className="text-right">{money(item.totalTransfer || item.total)}</td>
+																	<td className="text-right font-semibold">{money(item.totalReceive || item.total)}</td>
+																</>
+															) : isPurchaseOrder ? (
+																<>
+																	<td className="text-right">{qty(item.quantity)}</td>
+																	<td className="text-right">{money(item.price)}</td>
+																	<td className="text-right">{money(item.discount)}</td>
+																	<td className="text-right">{money(item.taxAmount)}</td>
+																	<td className="text-right font-semibold">{money(item.total)}</td>
+																</>
+															) : (
+																<>
+																	<td className="text-right">{qty(item.quantity)}</td>
+																	<td className="text-right">{money(item.price)}</td>
+																	<td className="text-right font-semibold">{money(item.total)}</td>
+																</>
+															)}
 														</tr>
 													))}
 												</tbody>

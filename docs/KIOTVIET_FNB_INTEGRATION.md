@@ -58,6 +58,32 @@ Metadata duy nhất nằm ở `KIOTVIET_RESOURCES` (`kiotviet.sdk.ts`). Mỗi ph
 > có bảng `kv_*`, handler webhook và màn hình danh sách; khi KiotViet mở endpoint
 > chỉ cần đổi `supported: false` → `true` trong metadata.
 
+### 3.1. Nhập hàng & Chuyển hàng
+
+Tài liệu `purchaseorders` / `transfers` của KiotViet là **Retail API**
+(`https://public.kiotapi.com`), không phải FnB API. Đã kiểm tra tenant hiện tại
+ngày 02/12/2026: `GET /purchaseorders` và `GET /transfers` trên
+`https://publicfnb.kiotapi.com` đều trả `404`, nên hai phân hệ vẫn để
+`supported: false` và không đưa vào lịch polling (tránh log 404 mỗi chu kỳ).
+
+Schema và normalize đã map sẵn theo tài liệu để dùng được ngay khi endpoint mở
+hoặc khi có dữ liệu qua webhook/nhập tay:
+
+- `kv_purchase_orders`: `purchaseDate` → `orderDate`, `supplierCode`,
+  `partnerType`, `purchaseById/purchaseName`, `discountRatio`, `totalTax`.
+- `kv_purchase_order_items`: `serialNumbers`, `productBatchExpire`
+  (`batchId/batchName/batchExpireDate`), tổng `purchaseOrderDetailTaxes` → `taxAmount`.
+- `kv_purchase_order_payments`: khối `payments` (method, status, transDate → `paidDate`).
+- `kv_transfers`: `transferredDate`, `receivedDate`, `createdBy`,
+  `noteBySource`, `noteByDestination`.
+- `kv_transfer_items`: `sendQuantity`, `receiveQuantity`, `sendPrice`,
+  `receivePrice`, `totalTransfer`, `totalReceive`.
+
+Khi KiotViet mở endpoint: đổi `supported: true` trong `KIOTVIET_RESOURCES` và
+thêm `purchaseOrders`, `transfers` vào `KIOTVIET_SYNC_GROUPS.transaction`.
+`GET /api/v1/kiotviet/{resource}` đã tự nạp dòng hàng và thanh toán cho drawer
+chi tiết.
+
 Mọi bảng có `rawData` (JSON gốc), `isDeleted` (xử lý sự kiện `.delete`) và
 `syncedAt`. Lịch sử đồng bộ lưu ở `kv_sync_logs`, con trỏ ở `kv_sync_cursors`.
 

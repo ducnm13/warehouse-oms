@@ -195,6 +195,12 @@ async function runResourceSyncUnlocked(
         params.includePayment = true;
         params.includeInvoiceDetails = true;
       }
+      if (key === "purchaseOrders") {
+        // Tài liệu nhập hàng: includePayment trả thêm khối payments,
+        // includeOrderDelivery trả thông tin giao hàng của nhà cung cấp.
+        params.includePayment = true;
+        params.includeOrderDelivery = true;
+      }
 
       // Xử lý theo từng trang để tiến độ được lưu dần và không giữ toàn bộ
       // dữ liệu lớn (vd. 50k khách hàng) trong RAM.

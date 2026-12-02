@@ -45,6 +45,31 @@ const date = (value: unknown): Date | null => parseKiotVietDate(value);
 
 const rawJson = (value: unknown): any => (value === undefined ? null : value);
 
+/** Object con (vd. productBatchExpire) sau khi đã chuẩn hóa khóa. */
+const objectValue = (value: unknown): AnyRecord | null =>
+  value && typeof value === "object" && !Array.isArray(value) ? (value as AnyRecord) : null;
+
+/** Danh sách IMEI/serial có thể là mảng hoặc chuỗi phân tách sẵn. */
+const textList = (value: unknown): string | null => {
+  if (Array.isArray(value)) {
+    const joined = value
+      .map(item => toText(item))
+      .filter(Boolean)
+      .join(", ");
+    return joined || null;
+  }
+  return text(value, 65535);
+};
+
+/** Cộng một trường số trong mảng (vd. purchaseOrderDetailTaxes[].detailTax). */
+const sumField = (value: unknown, field: string): number =>
+  Array.isArray(value)
+    ? value.reduce((sum, row) => sum + toNumber((row as AnyRecord)?.[field]), 0)
+    : 0;
+
+const nullableNumber = (value: unknown): number | null =>
+  value === undefined || value === null || value === "" ? null : toNumber(value);
+
 export type KiotVietResourceHandler = {
   key: KiotVietResourceKey;
   /** Endpoint list hỗ trợ lọc tăng dần bằng lastModifiedFrom. */
@@ -118,13 +143,43 @@ type DocumentConfig = {
   childKeys: string[];
   map: (raw: AnyRecord) => AnyRecord;
   mapItem: (raw: AnyRecord, index: number) => AnyRecord;
+  /** Bảng con bổ sung (vd. thanh toán của phiếu nhập hàng). */
+  extraChildren?: Array<{
+    model: string;
+    fkField: string;
+    childKeys: string[];
+    map: (raw: AnyRecord, index: number) => AnyRecord;
+  }>;
 };
 
 /** Phiếu có nhiều dòng hàng (đặt hàng, nhập hàng, chuyển kho...). */
 function documentHandler(config: DocumentConfig): KiotVietResourceHandler {
   const parent = () => (prisma as any)[config.model];
-  const item = () => (prisma as any)[config.itemModel];
   const idKeys = config.idKeys ?? ["id"];
+
+  const replaceChildren = async (
+    model: string,
+    fkField: string,
+    parentId: bigint,
+    childKeys: string[],
+    mapChild: (raw: AnyRecord, index: number) => AnyRecord,
+    raw: AnyRecord,
+  ) => {
+    const childrenSource = childKeys.map(key => raw[key]).find(value => Array.isArray(value)) as
+      | AnyRecord[]
+      | undefined;
+    if (!childrenSource) return;
+    const table = () => (prisma as any)[model];
+    await table().deleteMany({ where: { [fkField]: parentId } });
+    const rows = childrenSource
+      .filter(Boolean)
+      .map((child, index) => ({
+        [fkField]: parentId,
+        ...mapChild(child, index),
+        rawData: rawJson(child),
+      }));
+    if (rows.length) await table().createMany({ data: rows });
+  };
 
   return {
     key: config.key,
@@ -135,15 +190,9 @@ function documentHandler(config: DocumentConfig): KiotVietResourceHandler {
       const data: AnyRecord = { ...config.map(raw), rawData: rawJson(raw), isDeleted: false, syncedAt: new Date() };
       await parent().upsert({ where: { id }, create: { id, ...data }, update: data });
 
-      const childrenSource = config.childKeys.map(key => raw[key]).find(value => Array.isArray(value)) as
-        | AnyRecord[]
-        | undefined;
-      if (childrenSource) {
-        await item().deleteMany({ where: { [config.fkField]: id } });
-        const rows = childrenSource
-          .filter(Boolean)
-          .map((child, index) => ({ [config.fkField]: id, ...config.mapItem(child, index), rawData: rawJson(child) }));
-        if (rows.length) await item().createMany({ data: rows });
+      await replaceChildren(config.itemModel, config.fkField, id, config.childKeys, config.mapItem, raw);
+      for (const extra of config.extraChildren ?? []) {
+        await replaceChildren(extra.model, extra.fkField, id, extra.childKeys, extra.map, raw);
       }
     },
     async markDeleted(id) {
@@ -479,24 +528,61 @@ export const RESOURCE_HANDLERS: Record<KiotVietResourceKey, KiotVietResourceHand
       branchId: Number(pick(raw, "branchId", "branchID")) || null,
       supplierId: bigId(pick(raw, "supplierId", "supplierID")),
       supplierName: text(pick(raw, "supplierName", "supplierFullName"), 255),
-      orderDate: date(pick(raw, "orderDate", "purchaseDate", "createdDate")),
+      supplierCode: text(pick(raw, "supplierCode"), 80),
+      partnerType: text(pick(raw, "partnerType"), 50),
+      purchaseById: bigId(pick(raw, "purchaseById", "purchaseBy")),
+      purchaseName: text(pick(raw, "purchaseName", "purchaseByName"), 255),
+      // Tài liệu nhập hàng dùng purchaseDate; giữ orderDate cho dữ liệu cũ.
+      orderDate: date(pick(raw, "purchaseDate", "orderDate", "createdDate")),
       status: Number(pick(raw, "status")) || 1,
       statusValue: text(pick(raw, "statusValue", "statusName"), 80),
+      discountRatio: nullableNumber(pick(raw, "discountRatio", "discountPercent")),
       total: toNumber(pick(raw, "total", "totalAmount", "amount")),
+      totalTax: toNumber(pick(raw, "totalTax", "taxAmount", "tax")),
       note: text(pick(raw, "note", "description"), 65535),
       lastModifiedDate: date(pick(raw, "modifiedDate", "lastModifiedDate")),
     }),
-    mapItem: (raw, index) => ({
-      productId: bigId(pick(raw, "productId", "productID")),
-      productCode: text(pick(raw, "productCode", "code"), 80),
-      productName: requiredText(pick(raw, "productName", "name", "fullName"), 255),
-      unitName: text(pick(raw, "unitName", "unit"), 50),
-      quantity: toNumber(pick(raw, "quantity", "qty")),
-      price: toNumber(pick(raw, "price", "basePrice")),
-      discount: toNumber(pick(raw, "discount", "discountAmount")),
-      total: toNumber(pick(raw, "total", "amount")),
-      sortOrder: Number(pick(raw, "sortOrder", "order")) || index,
-    }),
+    mapItem: (raw, index) => {
+      const batch = objectValue(pick(raw, "productBatchExpire", "batchExpire")) ?? {};
+      const quantity = toNumber(pick(raw, "quantity", "qty"));
+      const price = toNumber(pick(raw, "price", "basePrice"));
+      const discount = toNumber(pick(raw, "discount", "discountAmount"));
+      const taxAmount = sumField(pick(raw, "purchaseOrderDetailTaxes", "taxes"), "detailTax");
+      const totalRaw = pick(raw, "total", "amount");
+      const total = totalRaw === undefined ? Math.max(0, quantity * price - discount + taxAmount) : toNumber(totalRaw);
+      return {
+        productId: bigId(pick(raw, "productId", "productID")),
+        productCode: text(pick(raw, "productCode", "ProductCode", "code"), 80),
+        productName: requiredText(pick(raw, "productName", "ProductName", "name", "fullName"), 255),
+        unitName: text(pick(raw, "unitName", "unit"), 50),
+        quantity,
+        price,
+        discount,
+        total,
+        serialNumbers: textList(pick(raw, "serialNumbers", "serialNumber", "imei")),
+        batchId: bigId(pick(batch, "id", "batchId")),
+        batchName: text(pick(batch, "batchName", "fullNameVirgule", "name"), 255),
+        batchExpireDate: date(pick(batch, "expireDate", "expiredDate")),
+        taxAmount,
+        sortOrder: Number(pick(raw, "sortOrder", "order")) || index,
+      };
+    },
+    extraChildren: [
+      {
+        model: "kv_purchase_order_payments",
+        fkField: "purchaseOrderId",
+        childKeys: ["payments"],
+        map: raw => ({
+          paymentId: bigId(pick(raw, "id", "paymentId")),
+          code: text(pick(raw, "code", "paymentCode"), 80),
+          paymentMethod: text(pick(raw, "method", "paymentMethod", "methodName"), 50),
+          status: Number(pick(raw, "status")) || 1,
+          statusValue: text(pick(raw, "statusValue", "statusName"), 80),
+          amount: toNumber(pick(raw, "amount", "total", "value")),
+          paidDate: date(pick(raw, "transDate", "paidDate", "paymentDate")),
+        }),
+      },
+    ],
   }),
   transfers: documentHandler({
     key: "transfers",
@@ -509,23 +595,40 @@ export const RESOURCE_HANDLERS: Record<KiotVietResourceKey, KiotVietResourceHand
       code: requiredText(pick(raw, "code", "transferCode"), 80),
       fromBranchId: Number(pick(raw, "fromBranchId", "fromBranchID")) || null,
       toBranchId: Number(pick(raw, "toBranchId", "toBranchID")) || null,
-      transferDate: date(pick(raw, "transferDate", "createdDate")),
+      transferDate: date(pick(raw, "transferredDate", "transferDate", "createdDate")),
+      receivedDate: date(pick(raw, "receivedDate")),
+      createdById: bigId(pick(raw, "createdById", "createdBy")),
+      createdByName: text(pick(raw, "createdByName", "createdByFullName"), 255),
       status: Number(pick(raw, "status")) || 1,
       statusValue: text(pick(raw, "statusValue", "statusName"), 80),
       total: toNumber(pick(raw, "total", "totalAmount", "amount")),
       note: text(pick(raw, "note", "description"), 65535),
+      noteBySource: text(pick(raw, "noteBySource"), 65535),
+      noteByDestination: text(pick(raw, "noteByDestination"), 65535),
       lastModifiedDate: date(pick(raw, "modifiedDate", "lastModifiedDate")),
     }),
-    mapItem: (raw, index) => ({
-      productId: bigId(pick(raw, "productId", "productID")),
-      productCode: text(pick(raw, "productCode", "code"), 80),
-      productName: requiredText(pick(raw, "productName", "name", "fullName"), 255),
-      unitName: text(pick(raw, "unitName", "unit"), 50),
-      quantity: toNumber(pick(raw, "quantity", "qty")),
-      price: toNumber(pick(raw, "price", "basePrice")),
-      total: toNumber(pick(raw, "total", "amount")),
-      sortOrder: Number(pick(raw, "sortOrder", "order")) || index,
-    }),
+    mapItem: (raw, index) => {
+      const transferredQuantity = toNumber(pick(raw, "transferredQuantity", "quantity", "qty"));
+      const sendQuantity = toNumber(pick(raw, "sendQuantity")) || transferredQuantity;
+      const receiveQuantity = toNumber(pick(raw, "receiveQuantity")) || transferredQuantity;
+      const price = toNumber(pick(raw, "price", "basePrice"));
+      return {
+        productId: bigId(pick(raw, "productId", "productID")),
+        productCode: text(pick(raw, "productCode", "ProductCode", "code"), 80),
+        productName: requiredText(pick(raw, "productName", "ProductName", "name", "fullName"), 255),
+        unitName: text(pick(raw, "unitName", "unit"), 50),
+        quantity: transferredQuantity || sendQuantity || receiveQuantity,
+        sendQuantity,
+        receiveQuantity,
+        price,
+        sendPrice: toNumber(pick(raw, "sendPrice")) || price,
+        receivePrice: toNumber(pick(raw, "receivePrice")) || price,
+        total: toNumber(pick(raw, "totalTransfer", "total", "amount")) || price * (transferredQuantity || sendQuantity),
+        totalTransfer: toNumber(pick(raw, "totalTransfer", "total")),
+        totalReceive: toNumber(pick(raw, "totalReceive", "total")),
+        sortOrder: Number(pick(raw, "sortOrder", "order")) || index,
+      };
+    },
   }),
   surcharges: simpleHandler({
     key: "surcharges",

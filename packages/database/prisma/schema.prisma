@@ -2278,10 +2278,16 @@ model kv_purchase_orders {
   branchId         Int?
   supplierId       BigInt?
   supplierName     String?  @db.VarChar(255)
+  supplierCode     String?  @db.VarChar(80)
+  partnerType      String?  @db.VarChar(50)
+  purchaseById     BigInt?
+  purchaseName     String?  @db.VarChar(255)
   orderDate        DateTime?
   status           Int      @default(1)
   statusValue      String?  @db.VarChar(80)
+  discountRatio    Decimal? @db.Decimal(18, 4)
   total            Decimal  @default(0.00) @db.Decimal(18, 2)
+  totalTax         Decimal  @default(0.00) @db.Decimal(18, 2)
   note             String?  @db.Text
   lastModifiedDate DateTime?
   rawData          Json?
@@ -2308,6 +2314,11 @@ model kv_purchase_order_items {
   price           Decimal  @default(0.00) @db.Decimal(18, 2)
   discount        Decimal  @default(0.00) @db.Decimal(18, 2)
   total           Decimal  @default(0.00) @db.Decimal(18, 2)
+  serialNumbers   String?  @db.Text
+  batchId         BigInt?
+  batchName       String?  @db.VarChar(255)
+  batchExpireDate DateTime?
+  taxAmount       Decimal  @default(0.00) @db.Decimal(18, 2)
   sortOrder       Int      @default(0)
   rawData         Json?
   isDeleted       Boolean  @default(false)
@@ -2319,22 +2330,47 @@ model kv_purchase_order_items {
   @@index([isDeleted], map: "kv_purchase_order_item_deleted_idx")
 }
 
+model kv_purchase_order_payments {
+  id              BigInt   @id @default(autoincrement())
+  purchaseOrderId BigInt
+  paymentId       BigInt?
+  code            String?  @db.VarChar(80)
+  paymentMethod   String?  @db.VarChar(50)
+  status          Int      @default(1)
+  statusValue     String?  @db.VarChar(80)
+  amount          Decimal  @default(0.00) @db.Decimal(18, 2)
+  paidDate        DateTime?
+  rawData         Json?
+  isDeleted       Boolean  @default(false)
+  syncedAt        DateTime @default(now())
+  createdAt       DateTime @default(now())
+
+  @@index([purchaseOrderId], map: "kv_purchase_order_payment_order_idx")
+  @@index([paidDate], map: "kv_purchase_order_payment_date_idx")
+  @@index([isDeleted], map: "kv_purchase_order_payment_deleted_idx")
+}
+
 model kv_transfers {
-  id               BigInt   @id
-  code             String   @default("") @db.VarChar(80)
-  fromBranchId     Int?
-  toBranchId       Int?
-  transferDate     DateTime?
-  status           Int      @default(1)
-  statusValue      String?  @db.VarChar(80)
-  total            Decimal  @default(0.00) @db.Decimal(18, 2)
-  note             String?  @db.Text
-  lastModifiedDate DateTime?
-  rawData          Json?
-  isDeleted        Boolean  @default(false)
-  syncedAt         DateTime @default(now())
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @default(now()) @updatedAt
+  id                BigInt   @id
+  code              String   @default("") @db.VarChar(80)
+  fromBranchId      Int?
+  toBranchId        Int?
+  transferDate      DateTime?
+  receivedDate      DateTime?
+  createdById       BigInt?
+  createdByName     String?  @db.VarChar(255)
+  status            Int      @default(1)
+  statusValue       String?  @db.VarChar(80)
+  total             Decimal  @default(0.00) @db.Decimal(18, 2)
+  note              String?  @db.Text
+  noteBySource      String?  @db.Text
+  noteByDestination String?  @db.Text
+  lastModifiedDate  DateTime?
+  rawData           Json?
+  isDeleted         Boolean  @default(false)
+  syncedAt          DateTime @default(now())
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @default(now()) @updatedAt
 
   @@index([fromBranchId], map: "kv_transfer_from_branch_idx")
   @@index([toBranchId], map: "kv_transfer_to_branch_idx")
@@ -2343,20 +2379,26 @@ model kv_transfers {
 }
 
 model kv_transfer_items {
-  id          BigInt   @id @default(autoincrement())
-  transferId  BigInt
-  productId   BigInt?
-  productCode String?  @db.VarChar(80)
-  productName String   @default("") @db.VarChar(255)
-  unitName    String?  @db.VarChar(50)
-  quantity    Decimal  @default(0.0000) @db.Decimal(18, 4)
-  price       Decimal  @default(0.00) @db.Decimal(18, 2)
-  total       Decimal  @default(0.00) @db.Decimal(18, 2)
-  sortOrder   Int      @default(0)
-  rawData     Json?
-  isDeleted   Boolean  @default(false)
-  syncedAt    DateTime @default(now())
-  createdAt   DateTime @default(now())
+  id               BigInt   @id @default(autoincrement())
+  transferId       BigInt
+  productId        BigInt?
+  productCode      String?  @db.VarChar(80)
+  productName      String   @default("") @db.VarChar(255)
+  unitName         String?  @db.VarChar(50)
+  quantity         Decimal  @default(0.0000) @db.Decimal(18, 4)
+  sendQuantity     Decimal  @default(0.0000) @db.Decimal(18, 4)
+  receiveQuantity  Decimal  @default(0.0000) @db.Decimal(18, 4)
+  price            Decimal  @default(0.00) @db.Decimal(18, 2)
+  sendPrice        Decimal  @default(0.00) @db.Decimal(18, 2)
+  receivePrice     Decimal  @default(0.00) @db.Decimal(18, 2)
+  total            Decimal  @default(0.00) @db.Decimal(18, 2)
+  totalTransfer    Decimal  @default(0.00) @db.Decimal(18, 2)
+  totalReceive     Decimal  @default(0.00) @db.Decimal(18, 2)
+  sortOrder        Int      @default(0)
+  rawData          Json?
+  isDeleted        Boolean  @default(false)
+  syncedAt         DateTime @default(now())
+  createdAt        DateTime @default(now())
 
   @@index([transferId], map: "kv_transfer_item_transfer_idx")
   @@index([productId], map: "kv_transfer_item_product_idx")

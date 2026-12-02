@@ -115,12 +115,12 @@ function buildWhere(definition: KiotVietQueryDefinition, query: KiotVietListQuer
  * trang chi tiết không phải hiện id thô. Mỗi lookup chỉ tốn một truy vấn
  * `findMany` theo tập id duy nhất của trang hiện tại.
  */
-async function applyLookups(
-  definition: KiotVietQueryDefinition,
+async function applyLookupList(
+  lookups: KiotVietQueryDefinition["lookups"],
   rows: AnyRecord[],
 ): Promise<AnyRecord[]> {
-  if (!definition.lookups?.length || !rows.length) return rows;
-  for (const lookup of definition.lookups) {
+  if (!lookups?.length || !rows.length) return rows;
+  for (const lookup of lookups) {
     const keyField = lookup.keyField ?? "id";
     const nameField = lookup.nameField ?? "name";
     const codeField = lookup.codeField ?? "code";
@@ -149,6 +149,51 @@ async function applyLookups(
       row[lookup.asName] = record[nameField];
       if (lookup.asCode) row[lookup.asCode] = record[codeField];
     }
+  }
+  return rows;
+}
+
+async function applyLookups(
+  definition: KiotVietQueryDefinition,
+  rows: AnyRecord[],
+): Promise<AnyRecord[]> {
+  return applyLookupList(definition.lookups, rows);
+}
+
+/**
+ * Nạp bảng con (dòng hàng, thanh toán) cho cả danh sách lẫn chi tiết để drawer
+ * luôn có dữ liệu mà không cần gọi thêm API. Một truy vấn `in` cho mỗi bảng con.
+ */
+async function attachChildren(definition: KiotVietQueryDefinition, rows: AnyRecord[]): Promise<AnyRecord[]> {
+  if (!rows.length) return rows;
+  const parentIds = rows
+    .map(row => row.id)
+    .filter(value => value !== null && value !== undefined);
+  if (!parentIds.length) return rows;
+
+  const load = async (config: { model: string; fk: string; orderBy?: AnyRecord[]; lookups?: KiotVietQueryDefinition["lookups"] }) => {
+    const children = await delegate(config.model).findMany({
+      where: { [config.fk]: { in: parentIds } },
+      orderBy: config.orderBy,
+    });
+    await applyLookupList(config.lookups, children);
+    const byParent = new Map<string, AnyRecord[]>();
+    for (const child of children) {
+      const key = String(child[config.fk]);
+      const list = byParent.get(key);
+      if (list) list.push(child);
+      else byParent.set(key, [child]);
+    }
+    return byParent;
+  };
+
+  if (definition.child) {
+    const byParent = await load(definition.child);
+    for (const row of rows) row.items = byParent.get(String(row.id)) ?? [];
+  }
+  for (const extra of definition.extraChildren ?? []) {
+    const byParent = await load(extra);
+    for (const row of rows) row[extra.as] = byParent.get(String(row.id)) ?? [];
   }
   return rows;
 }
@@ -325,6 +370,7 @@ export const kiotvietController = {
       model.count({ where }),
     ]);
     await applyLookups(definition, items);
+    await attachChildren(definition, items);
     res.json({
       success: true,
       message: "OK",
@@ -338,15 +384,9 @@ export const kiotvietController = {
     const model = delegate(definition.model);
     const row = await model.findUnique({ where: { id }, include: definition.include });
     if (!row) throw new HttpError(404, "KIOTVIET_RECORD_NOT_FOUND", "Không tìm thấy bản ghi KiotViet");
-    let items: AnyRecord[] | undefined;
-    if (definition.child) {
-      items = await delegate(definition.child.model).findMany({
-        where: { [definition.child.fk]: id },
-        orderBy: definition.child.orderBy,
-      });
-    }
     await applyLookups(definition, [row]);
-    res.json({ success: true, message: "OK", data: items ? { ...row, items } : row });
+    await attachChildren(definition, [row]);
+    res.json({ success: true, message: "OK", data: row });
   },
 
   async create(req: Request, res: Response) {
