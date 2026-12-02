@@ -1,4 +1,4 @@
-import { prisma } from "@challenge/database";
+import { prisma, Prisma } from "@challenge/database";
 import type { ChatConversationCreateInput, ChatMessageCreateInput } from "@challenge/contracts";
 import { HttpError } from "../../common/http-error";
 
@@ -53,14 +53,32 @@ export const chatService = {
         },
       },
     });
+    // Đếm unread cho tất cả hội thoại bằng 1 truy vấn thay vì N+1 mỗi hội thoại
+    // một lần count. Hàm này được gọi mỗi 5 giây (widget + trang chat) nên N+1
+    // từng là điểm nghẽn khi có nhiều đoạn chat.
+    const conversationIds = parts.map(part => part.chat_conversations.id);
+    const unreadByConversation = new Map<number, number>();
+    if (conversationIds.length) {
+      const rows = await prisma.$queryRaw<Array<{ conversationId: number; unread: bigint | number }>>`
+        SELECT m.conversationId AS conversationId, COUNT(*) AS unread
+        FROM chat_messages m
+        INNER JOIN chat_participants p
+          ON p.conversationId = m.conversationId AND p.userId = ${userId}
+        WHERE m.conversationId IN (${Prisma.join(conversationIds)})
+          AND m.id > p.lastReadMessageId
+          AND m.senderId <> ${userId}
+        GROUP BY m.conversationId
+      `;
+      for (const row of rows) {
+        unreadByConversation.set(Number(row.conversationId), Number(row.unread));
+      }
+    }
     const convos = [];
     for (const part of parts) {
       const conv = part.chat_conversations;
       const others = conv.chat_participants.filter(p => p.userId !== userId).map(p => p.users);
       const last = conv.chat_messages[0];
-      const unread = await prisma.chat_messages.count({
-        where: { conversationId: conv.id, id: { gt: part.lastReadMessageId }, senderId: { not: userId } },
-      });
+      const unread = unreadByConversation.get(conv.id) || 0;
       const displayName = conv.isGroup
         ? conv.name || others.map(u => u.fullName || u.username).join(", ")
         : others[0]?.fullName || others[0]?.username || "Đoạn chat";
@@ -112,13 +130,19 @@ export const chatService = {
   async listMessages(userId: number, conversationId: number, query: { after?: number; before?: number; limit?: number }) {
     await assertParticipant(conversationId, userId);
     const after = Number(query.after || 0);
+    const before = Number(query.before || 0);
     const limit = Math.min(100, Math.max(1, Number(query.limit || 50)));
     const where: any = { conversationId };
-    if (query.before) where.id = { lt: Number(query.before) };
+    if (before) where.id = { lt: before };
     else if (after) where.id = { gt: after };
+    // after: lấy tin mới theo chiều tăng dần.
+    // init (không after/before) và before: lấy trang MỚI NHẤT / trang cũ hơn
+    // theo chiều giảm dần. Trước đây init dùng asc nên mở đoạn chat dài sẽ trả
+    // 50 tin cũ nhất; poll sau đó lại tưởng là tin mới và nối dần từng đợt.
+    const ascending = after > 0 && !before;
     const rows = await prisma.chat_messages.findMany({
       where,
-      orderBy: { id: query.before ? "desc" : "asc" },
+      orderBy: { id: ascending ? "asc" : "desc" },
       take: limit,
       include: {
         users: { select: { fullName: true, username: true, avatarUrl: true } },
@@ -127,7 +151,7 @@ export const chatService = {
       },
     });
     const list = rows.map(row => toMessage(row, userId));
-    if (query.before) list.reverse();
+    if (!ascending) list.reverse();
     return list;
   },
 

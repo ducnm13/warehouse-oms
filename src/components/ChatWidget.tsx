@@ -113,7 +113,9 @@ export default function ChatWidget({ visible }: { visible: boolean }) {
 	};
 
 	useEffect(() => {
-		if (!visible) return;
+		// Khi panel đang mở, ChatBox bên trong đã tự poll hội thoại + tin nhắn.
+		// Tránh gọi trùng /chat/conversations mỗi 5 giây từ cả hai component.
+		if (!visible || open) return;
 		setPermission(notificationPermission());
 		void refreshUnread();
 		const t = window.setInterval(() => {
