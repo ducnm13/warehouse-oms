@@ -1,49 +1,133 @@
-# Nginx cho ERP — tên miền erp.challenge.io.vn
-# Cài đặt trên VPS:
-#   cp nginx-erp.conf.example /etc/nginx/sites-available/erp.challenge.io.vn
-#   ln -s /etc/nginx/sites-available/erp.challenge.io.vn /etc/nginx/sites-enabled/
-#   nginx -t && systemctl reload nginx
-#   certbot --nginx -d erp.challenge.io.vn    # tự bật HTTPS + chuyển hướng 80 -> 443
+# ============================================================================
+# Nginx cho Challenge ERP — PM2 + MySQL cài sẵn trên VPS
 #
-# Lưu ý: server.ts đã tự phục vụ SPA trong dist/ và API /api/..., nên nginx chỉ cần
-# proxy toàn bộ về 127.0.0.1:3000. Không cần cấu hình "root .../dist" riêng.
+# Domain mặc định: erp.challenge.io.vn — đổi tất cả chỗ xuất hiện nếu khác.
+# App do PM2 chạy ở 127.0.0.1:3000; KHÔNG mở port 3000 ra ngoài.
+#
+# Cài đặt:
+#   sudo cp nginx-erp.conf.example /etc/nginx/sites-available/challenge-erp
+#   sudo ln -sf /etc/nginx/sites-available/challenge-erp /etc/nginx/sites-enabled/challenge-erp
+#   sudo rm -f /etc/nginx/sites-enabled/default
+#   sudo nginx -t && sudo systemctl reload nginx
+#
+# HTTPS — chọn 1 trong 2:
+#   A) Chưa có chứng chỉ (khuyến nghị):
+#      - Tạm comment toàn bộ "server { listen 443 ... }" bên dưới
+#      - sudo nginx -t && sudo systemctl reload nginx
+#      - sudo certbot --nginx -d erp.challenge.io.vn
+#        (certbot tự thêm lại block 443 + chứng chỉ)
+#   B) Đã có chứng chỉ Let's Encrypt:
+#      - Giữ nguyên block 443, kiểm tra lại đường dẫn ssl_certificate
+#      - sudo nginx -t && sudo systemctl reload nginx
+#
+# LƯU Ý QUAN TRỌNG CHO KIOTVIET:
+#   - Không thêm auth_request / limit_req / basic auth vào webhook.
+#   - Không rewrite body: chữ ký X-Hub-Signature tính trên body thô.
+#   - client_max_body_size phải >= 5 MB (giới hạn webhook trong app).
+#   - Webhook đăng ký: https://erp.challenge.io.vn/api/webhooks/kiotviet
+#   - Bật TRUST_PROXY=1 trong .env để app ghi log đúng IP người dùng.
+#
+# Nếu dùng Cloudflare Tunnel trỏ thẳng vào app thì KHÔNG cần file này.
+# ============================================================================
 
+# Header nâng cấp WebSocket cho Socket.IO (/api/v1/socket.io).
+# `map` phải nằm trong context http — file trong sites-enabled đã thoả.
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# ---------------------------------------------------------------------------
+# HTTP: chỉ phục vụ ACME challenge rồi chuyển hết sang HTTPS.
+# Dùng 308 để giữ nguyên method + body (301/302 có thể biến POST thành GET).
+# ---------------------------------------------------------------------------
 server {
     listen 80;
-    listen [::]:80;
     server_name erp.challenge.io.vn;
 
-    # certbot sẽ chèn khối listen 443 ssl + redirect 80 -> 443 vào file này.
+    # certbot --webroot dùng thư mục này; tạo trước bằng:
+    #   sudo mkdir -p /var/www/html
+    location /.well-known/acme-challenge/ {
+        root /var/www/html;
+    }
+
+    location / {
+        return 308 https://$host$request_uri;
+    }
+}
+
+# ---------------------------------------------------------------------------
+# HTTPS
+# ---------------------------------------------------------------------------
+server {
+    listen 443 ssl http2;
+    server_name erp.challenge.io.vn;
+
+    # Nếu VPS bật IPv6, thêm:
+    # listen [::]:80;
+    # listen [::]:443 ssl http2;
+
+    ssl_certificate     /etc/letsencrypt/live/erp.challenge.io.vn/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/erp.challenge.io.vn/privkey.pem;
+
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+
+    # Webhook KiotViet tối đa 5 MB ở app; 25 MB để import Excel không bị 413.
     client_max_body_size 25m;
 
-    # Gzip cho SPA
+    # Gzip cho SPA/JSON (không nén request body nên chữ ký webhook không đổi).
     gzip on;
     gzip_types text/plain text/css application/json application/javascript image/svg+xml;
     gzip_min_length 1024;
 
-    # Webhook KiotViet: yêu cầu phản hồi nhanh (<5s) và giữ nguyên body thô
-    # để backend kiểm chữ ký X-Hub-Signature (HMAC SHA-256).
-    location /api/webhooks/kiotviet {
+    # -----------------------------------------------------------------------
+    # Webhook KiotViet: giữ nguyên body thô cho X-Hub-Signature (HMAC SHA-256).
+    # App trả 200 ngay rồi xử lý nền nên timeout ngắn là đủ.
+    # Tuyệt đối không thêm auth_request / limit_req / basic auth ở đây.
+    # -----------------------------------------------------------------------
+    location = /api/webhooks/kiotviet {
         proxy_pass http://127.0.0.1:3000;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_request_buffering off;
         proxy_read_timeout 15s;
     }
 
-    # API + SPA đều do backend :3000 phục vụ
-    location / {
+    # Endpoint cũ /invoice (app vẫn hỗ trợ) — cùng quy tắc.
+    location = /api/webhooks/kiotviet/invoice {
         proxy_pass http://127.0.0.1:3000;
         proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;            # WebSocket (socket.io)
-        proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 120s;
+        proxy_read_timeout 15s;
+    }
+
+    # -----------------------------------------------------------------------
+    # API + SPA: server.ts tự phục vụ dist/ và /api/... nên chỉ cần proxy.
+    # Không cấu hình root .../dist riêng.
+    # -----------------------------------------------------------------------
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+
+        # WebSocket cho dashboard realtime
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # Backfill / đồng bộ thủ công có thể chạy lâu hơn 60s mặc định.
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
     }
 }

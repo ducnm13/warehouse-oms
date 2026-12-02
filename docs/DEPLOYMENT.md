@@ -285,6 +285,20 @@ Ba lỗi cấu hình hay gặp:
 
 ### Cấu hình chuẩn (app PM2 ở `127.0.0.1:3000`)
 
+File mẫu đầy đủ nằm trong repo: **`nginx-erp.conf.example`**. Chỉ cần copy và
+đổi `server_name`:
+
+```bash
+sudo cp nginx-erp.conf.example /etc/nginx/sites-available/challenge-erp
+sudo ln -sf /etc/nginx/sites-available/challenge-erp /etc/nginx/sites-enabled/challenge-erp
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Lần đầu chưa có chứng chỉ: tạm comment block `server { listen 443 ... }`, reload,
+chạy `sudo certbot --nginx -d erp.challenge.io.vn` rồi bỏ comment. Nội dung rút
+gọn:
+
 ```nginx
 map $http_upgrade $connection_upgrade {
     default upgrade;
@@ -422,3 +436,56 @@ dùng cho production.
 - Bật "Always Use HTTPS" trong Cloudflare SSL/TLS.
 - Nếu dùng chung với nginx: cho tunnel trỏ tới `http://127.0.0.1:80` (nginx),
   không trỏ thẳng `:3000`; hoặc bỏ nginx và trỏ thẳng `http://127.0.0.1:3000`.
+
+```nginx vps
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name erp.challenge.io.vn;
+
+    # certbot sẽ chèn khối listen 443 ssl + redirect 80 -> 443 vào file này.
+    client_max_body_size 25m;
+
+    # Gzip cho SPA
+    gzip on;
+    gzip_types text/plain text/css application/json application/javascript image/svg+xml;
+    gzip_min_length 1024;
+
+    # Webhook KiotViet: yêu cầu phản hồi nhanh (<5s) và giữ nguyên body thô
+    # để backend kiểm chữ ký X-Hub-Signature (HMAC SHA-256).
+    location /api/webhooks/kiotviet {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_request_buffering off;
+        proxy_read_timeout 15s;
+    }
+
+    root /opt/warehouse-oms/dist;
+    index index.html;
+    client_max_body_size 20m;
+
+    # API -> backend :3000 (frontend gọi /api/... tương đối nên không cần sửa code)
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;            # WebSocket (socket.io)
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+    }
+
+    # SPA fallback cho react-router
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
+
+```
