@@ -152,6 +152,8 @@ async function runResourceSyncUnlocked(
       where: { id: log.id },
       data: { status: "SKIPPED", message, finishedAt: new Date() },
     });
+    // Ghi đè cursor cũ từng lỗi 404 để bảng giám sát không còn báo ERROR.
+    await writeCursor(key, { lastStatus: "SKIPPED", lastMessage: message }).catch(() => undefined);
     return { ...base, skipped: true, durationMs: Date.now() - startedAt.getTime() };
   }
 
@@ -780,32 +782,43 @@ export async function getSyncOverview(limit = 30) {
   const cursorViews: KiotVietSyncCursorView[] = Object.values(KIOTVIET_RESOURCES).map(definition => {
     const key = definition.key;
     const cursor = cursorByKey.get(key);
+    const supported = definition.supported !== false;
     return {
       resource: key,
       label: definition.label,
       group: groupOf.get(key) ?? definition.group,
       lastModifiedFrom: cursor?.lastModifiedFrom ? cursor.lastModifiedFrom.toISOString() : null,
       lastRunAt: cursor?.lastRunAt ? cursor.lastRunAt.toISOString() : null,
-      lastStatus: cursor?.lastStatus ?? "IDLE",
-      lastMessage: cursor?.lastMessage ?? null,
-      supported: definition.supported !== false,
+      // Phân hệ chưa mở không hiển thị lỗi 404 lịch sử; trạng thái thật là SKIPPED.
+      lastStatus: supported ? cursor?.lastStatus ?? "IDLE" : "SKIPPED",
+      lastMessage: supported
+        ? cursor?.lastMessage ?? null
+        : "Endpoint chưa mở trên tenant KiotViet FnB hiện tại",
+      supported,
       webhook: Boolean(definition.webhook),
       scheduled: activeKeys.has(key),
     };
   });
 
-  const logViews: KiotVietSyncLogView[] = logs.map(entry => ({
-    id: String(entry.id),
-    resource: KIOTVIET_RESOURCES[entry.resource as KiotVietResourceKey]?.label ?? entry.resource,
-    status: entry.status,
-    message: entry.message,
-    fetched: toNumber(entry.fetched),
-    processed: toNumber(entry.processed),
-    failed: toNumber(entry.failed),
-    durationMs: toNumber(entry.durationMs),
-    startedAt: entry.startedAt.toISOString(),
-    finishedAt: entry.finishedAt ? entry.finishedAt.toISOString() : null,
-  }));
+  const logViews: KiotVietSyncLogView[] = logs.map(entry => {
+    const definition = KIOTVIET_RESOURCES[entry.resource as KiotVietResourceKey];
+    // Log 404 lịch sử của phân hệ chưa mở: hiển thị SKIPPED thay vì ERROR.
+    const unsupportedError = definition?.supported === false && entry.status === "ERROR";
+    return {
+      id: String(entry.id),
+      resource: definition?.label ?? entry.resource,
+      status: unsupportedError ? "SKIPPED" : entry.status,
+      message: unsupportedError
+        ? "Endpoint chưa mở trên tenant KiotViet FnB hiện tại"
+        : entry.message,
+      fetched: toNumber(entry.fetched),
+      processed: toNumber(entry.processed),
+      failed: toNumber(entry.failed),
+      durationMs: toNumber(entry.durationMs),
+      startedAt: entry.startedAt.toISOString(),
+      finishedAt: entry.finishedAt ? entry.finishedAt.toISOString() : null,
+    };
+  });
 
   const summary = cursorViews.reduce(
     (accumulator, item) => {
