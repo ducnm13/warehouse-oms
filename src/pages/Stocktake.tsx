@@ -98,6 +98,7 @@ export default function Stocktake() {
 		[lines, setLines] = useState<CountLine[]>([]),
 		[loadingSnapshot, setLoadingSnapshot] = useState(false);
 	const editorFormRef = useRef<HTMLFormElement>(null);
+	const snapshotRequestRef = useRef(0);
 
 	useMultiEscapeKey([
 		{ isOpen: open, onClose: () => setOpen(false), priority: 1 },
@@ -135,7 +136,12 @@ export default function Stocktake() {
 				queryKey: ["inventory-reconciliation-v1"],
 			}),
 		]);
-	const loadSnapshot = async (nextWarehouseId: number) => {
+	const loadSnapshot = async (
+		nextWarehouseId: number,
+		atDate: string,
+		actuals?: Map<number, number>,
+	) => {
+		const requestId = ++snapshotRequestRef.current;
 		setWarehouseId(nextWarehouseId);
 		if (!nextWarehouseId) {
 			setLines([]);
@@ -144,8 +150,9 @@ export default function Stocktake() {
 		setLoadingSnapshot(true);
 		try {
 			const response = await apiV1<InventoryBalanceV1[]>(
-				`/api/v1/inventory/balances?warehouseId=${nextWarehouseId}`,
+				`/api/v1/inventory/balances?warehouseId=${nextWarehouseId}&date=${encodeURIComponent(atDate)}`,
 			);
+			if (requestId !== snapshotRequestRef.current) return;
 			setLines(
 				response.data.map(row => ({
 					packagingId: row.packagingId,
@@ -154,16 +161,17 @@ export default function Stocktake() {
 					sku: row.sku,
 					unit: row.unit,
 					expectedQuantity: Number(row.quantity),
-					actualQuantity: Number(row.quantity),
+					actualQuantity: actuals?.get(row.packagingId) ?? Number(row.quantity),
 				})),
 			);
 			if (!response.data.length)
 				toast.error("Kho chưa có dòng số dư để kiểm kê");
 		} catch (error) {
+			if (requestId !== snapshotRequestRef.current) return;
 			toast.error((error as Error).message);
 			setLines([]);
 		} finally {
-			setLoadingSnapshot(false);
+			if (requestId === snapshotRequestRef.current) setLoadingSnapshot(false);
 		}
 	};
 	const downloadImportTemplate = async () => {
@@ -435,10 +443,12 @@ export default function Stocktake() {
 			document,
 			action,
 			reason,
+			force,
 		}: {
 			document: StocktakeV1;
 			action: "complete" | "cancel" | "unpost";
 			reason?: string;
+			force?: boolean;
 		}) =>
 			apiV1<StocktakeV1>(
 				`/api/v1/inventory/stocktakes/${document.id}/${action}`,
@@ -446,8 +456,10 @@ export default function Stocktake() {
 					method: "POST",
 					body: JSON.stringify(
 						action === "cancel"
-							? { version: document.version, reason }
-							: { version: document.version },
+							? { version: document.version, reason, force: Boolean(force) }
+							: action === "unpost"
+								? { version: document.version, force: Boolean(force) }
+								: { version: document.version },
 					),
 				},
 			),
@@ -456,16 +468,31 @@ export default function Stocktake() {
 			setSelected(null);
 			void invalidate();
 		},
-		onError: (error: Error) => toast.error(error.message),
+		onError: async (error: Error, variables) => {
+			const code = (error as Error & { code?: string }).code;
+			if (
+				(variables.action === "unpost" || variables.action === "cancel") &&
+				code === "REVERSAL_STOCK_SHORTAGE" &&
+				!variables.force &&
+				(await confirm(
+					"Tồn hiện tại không đủ để hoàn nguyên kiểm kê này. Vẫn khôi phục về trước khi kiểm kê? Một số mặt hàng có thể bị âm kho.",
+				))
+			) {
+				actionMutation.mutate({ ...variables, force: true });
+				return;
+			}
+			toast.error(error.message);
+		},
 	});
 	const create = () => {
 		const first = warehouses.data?.[0]?.id || 0;
+		const day = today();
 		setEditing(null);
-		setDate(today());
+		setDate(day);
 		setNote("");
 		setLines([]);
 		setOpen(true);
-		if (first) void loadSnapshot(first);
+		if (first) void loadSnapshot(first, day);
 	};
 	const edit = (document: StocktakeV1) => {
 		setEditing(document);
@@ -486,22 +513,17 @@ export default function Stocktake() {
 		setOpen(true);
 	};
 	const duplicate = (document: StocktakeV1) => {
-		setEditing(null);
-		setDate(today());
-		setWarehouseId(document.warehouseId);
-		setNote(document.note || "");
-		setLines(
-			document.details.map(line => ({
-				packagingId: line.packagingId,
-				productName: line.productName,
-				packagingName: line.packagingName,
-				sku: line.sku,
-				unit: line.unit,
-				expectedQuantity: Number(line.expectedQuantity),
-				actualQuantity: Number(line.actualQuantity),
-			})),
+		const day = today();
+		const actuals = new Map(
+			document.details.map(line => [line.packagingId, Number(line.actualQuantity)]),
 		);
+		setEditing(null);
+		setDate(day);
+		setNote(document.note || "");
+		setLines([]);
 		setOpen(true);
+		if (document.warehouseId)
+			void loadSnapshot(document.warehouseId, day, actuals);
 	};
 	useDocumentShortcuts({
 		onSave: () => {
@@ -803,8 +825,8 @@ export default function Stocktake() {
 							<div>
 								<h2>{editing ? `Sửa ${editing.code}` : "Lập phiếu kiểm kê"}</h2>
 								<p>
-									Tồn sổ là snapshot tại lúc lập phiếu, không tự đổi khi nhập
-									thực tế.
+									Tồn sổ là snapshot tại ngày kiểm kê ({formatDate(date)}),
+									không tự đổi khi nhập thực tế.
 								</p>
 							</div>
 							<button onClick={() => setOpen(false)}>
@@ -824,7 +846,11 @@ export default function Stocktake() {
 										Ngày kiểm kê
 										<DateInput
 											value={date}
-											onChange={value => setDate(value)}
+											onChange={value => {
+												setDate(value);
+												if (warehouseId && value)
+													void loadSnapshot(warehouseId, value);
+											}}
 										/>
 									</label>
 									<label>
@@ -832,7 +858,9 @@ export default function Stocktake() {
 										<select
 											value={warehouseId}
 											required
-											onChange={event => void loadSnapshot(+event.target.value)}
+											onChange={event =>
+												void loadSnapshot(+event.target.value, date)
+											}
 										>
 											<option value={0}>Chọn kho</option>
 											{warehouses.data?.map(warehouse => (

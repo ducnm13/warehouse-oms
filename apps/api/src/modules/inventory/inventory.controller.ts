@@ -72,11 +72,11 @@ export const stocktakeController = {
   async complete(req: Request, res: Response) {
     res.json({ success: true, message: "Đã chốt và điều chỉnh kiểm kê", data: await stocktakeService.complete(id(req), Number(req.body.version), auth(req).userId) });
   },
-  async cancel(req: Request<Record<string, string>, unknown, InventoryCancelInput>, res: Response) {
-    res.json({ success: true, message: "Đã hủy và đảo kiểm kê", data: await stocktakeService.cancel(id(req), req.body, auth(req).userId) });
+  async cancel(req: Request<Record<string, string>, unknown, InventoryCancelInput & { force?: boolean }>, res: Response) {
+    res.json({ success: true, message: "Đã hủy và đảo kiểm kê", data: await stocktakeService.cancel(id(req), req.body, auth(req).userId, Boolean(req.body.force)) });
   },
   async unpost(req: Request, res: Response) {
-    res.json({ success: true, message: "Đã hủy lưu kiểm kê", data: await stocktakeService.unpost(id(req), Number(req.body.version), auth(req).userId) });
+    res.json({ success: true, message: "Đã hủy lưu kiểm kê", data: await stocktakeService.unpost(id(req), Number(req.body.version), auth(req).userId, Boolean(req.body.force)) });
   },
   async delete(req: Request<Record<string, string>, unknown, InventoryDeleteInput>, res: Response) {
     res.json({ success: true, message: "Đã xóa phiếu kiểm kê", data: await stocktakeService.delete(id(req), req.body, auth(req).userId) });

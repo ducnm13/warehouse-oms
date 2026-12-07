@@ -4,6 +4,7 @@ import {
 	Activity,
 	AlertTriangle,
 	Clock,
+	ClipboardList,
 	Cpu,
 	Database,
 	GitBranch,
@@ -30,7 +31,7 @@ import {
 	type MaintenanceState,
 } from "../hooks/useMaintenanceStatus";
 
-type Tab = "overview" | "database" | "scripts" | "maintenance";
+type Tab = "overview" | "database" | "scripts" | "stocktake" | "maintenance";
 
 interface Overview {
 	generatedAt: string;
@@ -133,6 +134,7 @@ interface ScriptParam {
 
 interface ScriptInfo {
 	id: string;
+	group?: string;
 	label: string;
 	description: string;
 	dangerous: boolean;
@@ -156,6 +158,31 @@ interface ScriptRunResult {
 	durationMs: number;
 	output: string;
 }
+
+const SCRIPT_GROUP_ORDER = [
+	"Kiểm kê kho",
+	"Tồn kho & công nợ",
+	"Sản xuất",
+	"Dọn dẹp dữ liệu",
+	"Hệ thống",
+];
+
+const groupScripts = (list: ScriptInfo[]) => {
+	const groups = new Map<string, ScriptInfo[]>();
+	for (const script of list) {
+		const key = script.group || "Khác";
+		const bucket = groups.get(key);
+		if (bucket) bucket.push(script);
+		else groups.set(key, [script]);
+	}
+	return [...groups.entries()].sort((a, b) => {
+		const ai = SCRIPT_GROUP_ORDER.indexOf(a[0]);
+		const bi = SCRIPT_GROUP_ORDER.indexOf(b[0]);
+		const av = ai === -1 ? Number.MAX_SAFE_INTEGER : ai;
+		const bv = bi === -1 ? Number.MAX_SAFE_INTEGER : bi;
+		return av - bv;
+	});
+};
 
 const formatBytes = (value: number) => {
 	if (!value) return "0 B";
@@ -246,13 +273,15 @@ const DevTools = () => {
 	const scripts = useQuery({
 		queryKey: ["devtools-scripts"],
 		queryFn: () => apiV1<{ scripts: ScriptInfo[]; running: { id: string; startedAt: string } | null }>("/api/v1/devtools/scripts"),
-		enabled: allowed && tab === "scripts",
+		enabled: allowed && (tab === "scripts" || tab === "stocktake"),
 		staleTime: 60_000,
 	});
+	const scriptGroups = groupScripts(scripts.data?.data.scripts || []);
+	const stocktakeScripts = scripts.data?.data.scripts?.filter(script => script.group === "Kiểm kê kho") || [];
 	const backups = useQuery({
 		queryKey: ["devtools-backups"],
 		queryFn: () => apiV1<BackupInfo[]>("/api/v1/devtools/backups"),
-		enabled: allowed && tab === "scripts",
+		enabled: allowed && (tab === "scripts" || tab === "stocktake"),
 		staleTime: 10_000,
 	});
 	const maintenance = useQuery({
@@ -503,6 +532,79 @@ const DevTools = () => {
 		}
 	};
 
+	const renderScriptRow = (script: ScriptInfo) => (
+		<div key={script.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-4">
+			<div className="min-w-0 flex-1">
+				<div className="flex flex-wrap items-center gap-2">
+					<h3 className="text-[13.5px] font-bold text-[#1b2559]">{script.label}</h3>
+					{script.dangerous ? (
+						<span className="erp-badge bg-[#fde3e3] text-[#c02626]">
+							<ShieldAlert size={11} /> Nguy hiểm
+						</span>
+					) : (
+						<span className="erp-badge bg-[#e6f8f3] text-[#059669]">An toàn</span>
+					)}
+				</div>
+				<p className="mt-1 text-[12px] text-[#707eae]">{script.description}</p>
+				<code className="mt-1.5 block truncate rounded-lg bg-[#f4f7fe] px-2 py-1 text-[11px] text-[#2b3674]">{script.command}</code>
+				{script.params?.length ? (
+					<div className="mt-2 flex flex-wrap items-end gap-2">
+						{script.params.map(param => {
+							const key = `${script.id}:${param.name}`;
+							const fallback = param.name === "month" ? new Date().toISOString().slice(0, 7) : "";
+							return (
+								<label key={param.name} className="flex flex-col gap-1 text-[11px] font-semibold text-[#707eae]">
+									{param.label}
+									<input
+										className="w-[150px]"
+										type={param.name === "month" ? "month" : "text"}
+										placeholder={param.placeholder}
+										value={scriptParams[key] ?? fallback}
+										onChange={event => setScriptParams(prev => ({ ...prev, [key]: event.target.value }))}
+									/>
+								</label>
+							);
+						})}
+					</div>
+				) : null}
+			</div>
+			<button
+				className={`erp-btn ${script.dangerous ? "erp-btn-danger" : "erp-btn-primary"}`}
+				onClick={() => void runScript(script)}
+				disabled={!!runningId}
+			>
+				{runningId === script.id ? <Loader2 className="animate-spin" size={15} /> : <Play size={15} />}
+				{runningId === script.id ? "Đang chạy…" : "Chạy"}
+			</button>
+		</div>
+	);
+
+	const renderScriptResult = () => (
+		<div className="erp-card flex min-h-[420px] flex-col overflow-hidden">
+			<div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e9edf7] px-4 py-3">
+				<h2 className="flex items-center gap-2 text-[14px] font-bold text-[#1b2559]">
+					<Terminal size={17} className="text-[#422afb]" /> Kết quả
+				</h2>
+				{scriptResult ? (
+					<div className="flex flex-wrap items-center gap-2 text-[11.5px]">
+						<span className={`erp-badge ${scriptResult.exitCode === 0 && !scriptResult.timedOut ? "erp-badge-success" : "erp-badge-danger"}`}>
+							{scriptResult.timedOut ? "Hết thời gian" : `Exit ${scriptResult.exitCode ?? "-"}`}
+						</span>
+						<span className="text-[#a3aed0]">{(scriptResult.durationMs / 1000).toFixed(1)} giây</span>
+					</div>
+				) : null}
+			</div>
+			{scriptError ? (
+				<div className="m-4 flex items-start gap-2 rounded-xl border border-[#fde3e3] bg-[#fff7f7] p-3 text-[12.5px] text-[#c02626]">
+					<AlertTriangle className="mt-0.5 shrink-0" size={16} /> {scriptError}
+				</div>
+			) : null}
+			<pre className="custom-scrollbar m-4 flex-1 overflow-auto whitespace-pre-wrap rounded-2xl bg-[#0b1020] p-4 font-mono text-[12px] leading-relaxed text-[#d7e0ff]">
+				{scriptResult ? stripAnsi(scriptResult.output) : "Chọn một script và bấm Chạy để xem output."}
+			</pre>
+		</div>
+	);
+
 	if (access.isLoading) {
 		return (
 			<div className="erp-page">
@@ -550,6 +652,7 @@ const DevTools = () => {
 					{ id: "overview" as Tab, label: "Tổng quan VPS", icon: Activity },
 					{ id: "database" as Tab, label: "Cơ sở dữ liệu", icon: Database },
 					{ id: "scripts" as Tab, label: "Script", icon: Terminal },
+					{ id: "stocktake" as Tab, label: "Kiểm kê kho", icon: ClipboardList },
 					{ id: "maintenance" as Tab, label: "Bảo trì", icon: Wrench },
 				].map(item => {
 					const active = tab === item.id;
@@ -1015,7 +1118,7 @@ const DevTools = () => {
 							<h2 className="text-[14px] font-bold text-[#1b2559]">Script vận hành</h2>
 							<p className="text-[11.5px] text-[#a3aed0]">Chạy trên máy chủ đang phục vụ ứng dụng. Chỉ ADMIN được phép.</p>
 						</div>
-						<div className="divide-y divide-[#f1f4fb]">
+						<div>
 							{scripts.isLoading ? (
 								<div className="flex items-center justify-center gap-2 p-10 text-[13px] text-[#a3aed0]">
 									<Loader2 className="animate-spin" size={18} /> Đang tải…
@@ -1023,79 +1126,22 @@ const DevTools = () => {
 							) : scripts.isError ? (
 								<div className="p-5 text-[12.5px] text-[#ee5d50]">{(scripts.error as Error).message}</div>
 							) : (
-								(scripts.data?.data.scripts || []).map(script => (
-									<div key={script.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-4">
-										<div className="min-w-0 flex-1">
-											<div className="flex flex-wrap items-center gap-2">
-												<h3 className="text-[13.5px] font-bold text-[#1b2559]">{script.label}</h3>
-												{script.dangerous ? (
-													<span className="erp-badge bg-[#fde3e3] text-[#c02626]">
-														<ShieldAlert size={11} /> Nguy hiểm
-													</span>
-												) : (
-													<span className="erp-badge bg-[#e6f8f3] text-[#059669]">An toàn</span>
-												)}
-											</div>
-											<p className="mt-1 text-[12px] text-[#707eae]">{script.description}</p>
-											<code className="mt-1.5 block truncate rounded-lg bg-[#f4f7fe] px-2 py-1 text-[11px] text-[#2b3674]">{script.command}</code>
-											{script.params?.length ? (
-												<div className="mt-2 flex flex-wrap items-end gap-2">
-													{script.params.map(param => {
-														const key = `${script.id}:${param.name}`;
-														const fallback = param.name === "month" ? new Date().toISOString().slice(0, 7) : "";
-														return (
-															<label key={param.name} className="flex flex-col gap-1 text-[11px] font-semibold text-[#707eae]">
-																{param.label}
-																<input
-																	className="w-[150px]"
-																	type={param.name === "month" ? "month" : "text"}
-																	placeholder={param.placeholder}
-																	value={scriptParams[key] ?? fallback}
-																	onChange={event => setScriptParams(prev => ({ ...prev, [key]: event.target.value }))}
-																/>
-															</label>
-														);
-													})}
-												</div>
-											) : null}
+								scriptGroups.map(([group, list], groupIndex) => (
+									<div key={group} className={groupIndex > 0 ? "border-t border-[#e9edf7]" : ""}>
+										<div className="flex items-center gap-2 bg-[#f8faff] px-4 py-2">
+											<span className="text-[11px] font-bold uppercase tracking-wide text-[#707eae]">{group}</span>
+											<span className="erp-badge bg-[#eef1fb] text-[#707eae]">{list.length}</span>
 										</div>
-										<button
-											className={`erp-btn ${script.dangerous ? "erp-btn-danger" : "erp-btn-primary"}`}
-											onClick={() => void runScript(script)}
-											disabled={!!runningId}
-										>
-											{runningId === script.id ? <Loader2 className="animate-spin" size={15} /> : <Play size={15} />}
-											{runningId === script.id ? "Đang chạy…" : "Chạy"}
-										</button>
+										<div className="divide-y divide-[#f1f4fb]">
+											{list.map(renderScriptRow)}
+										</div>
 									</div>
 								))
 							)}
 						</div>
 					</div>
 
-					<div className="erp-card flex min-h-[420px] flex-col overflow-hidden">
-						<div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e9edf7] px-4 py-3">
-							<h2 className="flex items-center gap-2 text-[14px] font-bold text-[#1b2559]">
-								<Terminal size={17} className="text-[#422afb]" /> Kết quả
-							</h2>
-							{scriptResult ? (
-								<div className="flex flex-wrap items-center gap-2 text-[11.5px]">
-									<span className={`erp-badge ${scriptResult.exitCode === 0 && !scriptResult.timedOut ? "erp-badge-success" : "erp-badge-danger"}`}>
-										{scriptResult.timedOut ? "Hết thời gian" : `Exit ${scriptResult.exitCode ?? "-"}`}
-									</span>
-									<span className="text-[#a3aed0]">{(scriptResult.durationMs / 1000).toFixed(1)} giây</span>
-								</div>
-							) : null}
-						</div>
-						{scriptError ? (
-							<div className="m-4 flex items-start gap-2 rounded-xl border border-[#fde3e3] bg-[#fff7f7] p-3 text-[12.5px] text-[#c02626]">
-								<AlertTriangle className="mt-0.5 shrink-0" size={16} /> {scriptError}
-							</div>
-						) : null}
-						<pre className="custom-scrollbar m-4 flex-1 overflow-auto whitespace-pre-wrap rounded-2xl bg-[#0b1020] p-4 font-mono text-[12px] leading-relaxed text-[#d7e0ff]">
-							{scriptResult ? stripAnsi(scriptResult.output) : "Chọn một script và bấm Chạy để xem output."}
-						</pre>
-					</div>
+					{renderScriptResult()}
 
 					<div className="erp-card overflow-hidden xl:col-span-2">
 						<div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e9edf7] px-4 py-3">
@@ -1143,6 +1189,31 @@ const DevTools = () => {
 							</div>
 						)}
 					</div>
+				</div>
+			) : null}
+
+			{tab === "stocktake" ? (
+				<div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+					<div className="erp-card overflow-hidden">
+						<div className="border-b border-[#e9edf7] px-4 py-3">
+							<h2 className="text-[14px] font-bold text-[#1b2559]">Khôi phục kiểm kê</h2>
+							<p className="text-[11.5px] text-[#a3aed0]">
+								Chọn tháng rồi chạy xem trước, sau đó áp dụng. Script tự sao lưu trước khi ghi dữ liệu.
+							</p>
+						</div>
+						{scripts.isLoading ? (
+							<div className="flex items-center justify-center gap-2 p-10 text-[13px] text-[#a3aed0]">
+								<Loader2 className="animate-spin" size={18} /> Đang tải…
+							</div>
+						) : scripts.isError ? (
+							<div className="p-5 text-[12.5px] text-[#ee5d50]">{(scripts.error as Error).message}</div>
+						) : !stocktakeScripts.length ? (
+							<div className="p-8 text-center text-[12.5px] text-[#a3aed0]">Chưa có script kiểm kê.</div>
+						) : (
+							<div className="divide-y divide-[#f1f4fb]">{stocktakeScripts.map(renderScriptRow)}</div>
+						)}
+					</div>
+					{renderScriptResult()}
 				</div>
 			) : null}
 

@@ -91,6 +91,90 @@ async function availableAtDate(tx: any, packagingId: number, warehouseId: number
   return currentBalance - Number(rows[0]?.net || 0);
 }
 
+const endOfDay = (date: string) => new Date(`${date}T23:59:59.999Z`);
+
+/**
+ * Tồn sổ tại cuối ngày `date`. Lấy tồn hiện tại trừ đi biến động ledger phát sinh
+ * sau ngày đó, nhờ vậy kiểm kê lùi ngày vẫn dùng đúng tồn của ngày kiểm kê.
+ */
+async function balanceAtDate(tx: any, packagingId: number, warehouseId: number, date: string) {
+  const currentBalance = await lockBalance(tx, packagingId, warehouseId);
+  return availableAtDate(tx, packagingId, warehouseId, endOfDay(date), currentBalance);
+}
+
+/**
+ * Hoàn nguyên toàn bộ ảnh hưởng tồn kho của một phiếu kiểm kê (gồm cả các bút toán
+ * đảo cũ) rồi xóa sạch ledger kiểm kê để lần chốt sau không bị cộng dồn.
+ */
+async function releaseStocktakeLedger(tx: any, stocktakeId: number, allowNegative: boolean) {
+  const entries = await tx.inventory_ledger.findMany({
+    where: { sourceId: stocktakeId, sourceType: { in: ["STOCKTAKE", "STOCKTAKE_CANCEL"] } },
+  });
+  if (!entries.length) return;
+  const nets = new Map<string, { packagingId: number; warehouseId: number; net: number }>();
+  for (const entry of entries) {
+    const key = `${entry.packagingId}:${entry.warehouseId}`;
+    const current = nets.get(key) || { packagingId: entry.packagingId, warehouseId: entry.warehouseId, net: 0 };
+    current.net += Number(entry.quantity) * (entry.direction === "IN" ? 1 : -1);
+    nets.set(key, current);
+  }
+  for (const item of nets.values()) {
+    if (!item.net) continue;
+    const balance = await lockBalance(tx, item.packagingId, item.warehouseId);
+    if (!allowNegative && item.net > 0 && balance < item.net) {
+      throw new HttpError(409, "REVERSAL_STOCK_SHORTAGE", `Không đủ tồn để hoàn nguyên hàng hóa #${item.packagingId} tại kho #${item.warehouseId}. Có thể khôi phục cưỡng bức nếu chấp nhận tồn âm.`);
+    }
+    await tx.productwarehouses.update({
+      where: { packagingId_warehouseId: { packagingId: item.packagingId, warehouseId: item.warehouseId } },
+      data: { stock_quantity: { decrement: decimal(item.net) }, updatedAt: nowIso() },
+    });
+  }
+  await tx.inventory_ledger.deleteMany({
+    where: { sourceId: stocktakeId, sourceType: { in: ["STOCKTAKE", "STOCKTAKE_CANCEL"] } },
+  });
+}
+
+/** Xóa các phiếu nhập/xuất điều chỉnh tự sinh của phiếu kiểm kê. */
+async function deleteStocktakeDocuments(tx: any, stocktakeId: number) {
+  const stocktake = await tx.stocktakes.findUnique({
+    where: { id: stocktakeId },
+    select: { code: true, adjustmentTransactionId: true, reversalTransactionId: true },
+  });
+  const links = await tx.stocktake_document_links_v1.findMany({
+    where: { stocktakeId },
+    select: { linkedId: true },
+  });
+  const ids = new Set<number>();
+  for (const link of links) {
+    const id = Number(link.linkedId);
+    if (id) ids.add(id);
+  }
+  if (stocktake?.adjustmentTransactionId) ids.add(stocktake.adjustmentTransactionId);
+  if (stocktake?.reversalTransactionId) ids.add(stocktake.reversalTransactionId);
+
+  // Ngoài các link hiện tại, tìm cả phiếu điều chỉnh còn sót theo mã phiếu
+  // (trường hợp link đã bị xóa bởi phiên bản lỗi trước đó).
+  const or: any[] = [];
+  if (ids.size) or.push({ id: { in: [...ids] } });
+  if (stocktake?.code) or.push({ note: { contains: stocktake.code } });
+  const documents = or.length
+    ? await tx.inventorytransactions.findMany({
+        where: { sourceModule: "STOCKTAKE_V1", OR: or },
+        select: { id: true },
+      })
+    : [];
+  const linkedIds = [...new Set(documents.map((document: any) => Number(document.id)))].filter(
+    Boolean,
+  );
+
+  if (linkedIds.length) {
+    await tx.purchase_inventory_links.deleteMany({ where: { inventoryTransactionId: { in: linkedIds } } });
+    await tx.inventorytransactiondetails.deleteMany({ where: { transactionId: { in: linkedIds } } });
+    await tx.inventorytransactions.deleteMany({ where: { id: { in: linkedIds } } });
+  }
+  await tx.stocktake_document_links_v1.deleteMany({ where: { stocktakeId } });
+}
+
 async function releasePostedLedger(tx: any, id: number) {
   const rows = await tx.$queryRawUnsafe(
     `SELECT warehouseId,packagingId,
@@ -428,14 +512,27 @@ export const inventoryService = {
     });
   },
   async balances(query: any) {
-    const params: any[] = [];
+    const joinParams: any[] = [];
+    const whereParams: any[] = [];
     let where = "WHERE 1=1";
-    if (query.warehouseId) { where += " AND pw.warehouseId=?"; params.push(query.warehouseId); }
-    if (query.search) { where += " AND (pp.sku LIKE ? OR pp.name LIKE ? OR p.name LIKE ?)"; params.push(`%${query.search}%`, `%${query.search}%`, `%${query.search}%`); }
-    const rows = await prisma.$queryRawUnsafe<any[]>(`SELECT pw.packagingId,pw.warehouseId,COALESCE(pw.stock_quantity,0) quantity,
+    let netLedgerJoin = "";
+    let quantityExpression = "COALESCE(pw.stock_quantity,0)";
+    if (query.date) {
+      netLedgerJoin = `LEFT JOIN (
+        SELECT packagingId,warehouseId,
+          SUM(CASE WHEN direction='IN' THEN quantity ELSE -quantity END) net
+        FROM inventory_ledger WHERE occurredAt>?
+        GROUP BY packagingId,warehouseId
+      ) l ON l.packagingId=pw.packagingId AND l.warehouseId=pw.warehouseId`;
+      quantityExpression = "COALESCE(pw.stock_quantity,0)-COALESCE(l.net,0)";
+      joinParams.push(endOfDay(query.date));
+    }
+    if (query.warehouseId) { where += " AND pw.warehouseId=?"; whereParams.push(query.warehouseId); }
+    if (query.search) { where += " AND (pp.sku LIKE ? OR pp.name LIKE ? OR p.name LIKE ?)"; whereParams.push(`%${query.search}%`, `%${query.search}%`, `%${query.search}%`); }
+    const rows = await prisma.$queryRawUnsafe<any[]>(`SELECT pw.packagingId,pw.warehouseId,${quantityExpression} quantity,
       pp.sku,pp.name packagingName,pp.unit,p.name productName,w.name warehouseName
       FROM productwarehouses pw JOIN productpackagings pp ON pp.id=pw.packagingId JOIN products p ON p.id=pp.productId
-      JOIN warehouses w ON w.id=pw.warehouseId ${where} ORDER BY w.name,p.name,pp.name`, ...params);
+      JOIN warehouses w ON w.id=pw.warehouseId ${netLedgerJoin} ${where} ORDER BY w.name,p.name,pp.name`, ...joinParams, ...whereParams);
     return rows.map(row => ({ ...row, quantity: Number(row.quantity) }));
   },
   async reconciliation(query: any) {
@@ -474,7 +571,7 @@ export const stocktakeService = {
     const row = await prisma.$transaction(async tx => {
       const details = [];
       for (const line of input.details) {
-        const expected = await lockBalance(tx, line.packagingId, input.warehouseId);
+        const expected = await balanceAtDate(tx, line.packagingId, input.warehouseId, input.date);
         details.push({ packagingId: line.packagingId, expected_qty: expected, actual_qty: line.actualQuantity, difference: line.actualQuantity - expected });
       }
       const created = await tx.stocktakes.create({ data: { code: generatedCode, date: input.date, status: "DRAFT", note: input.note, warehouseId: input.warehouseId, createdBy: userId, createdAt: now, stocktake_details: { create: details } }, include: stocktakeInclude });
@@ -502,17 +599,16 @@ export const stocktakeService = {
       if (current.status !== "DRAFT") throw new HttpError(409, "INVALID_STATUS", "Chỉ được sửa kiểm kê nháp");
       const existing = await tx.stocktakes.findUnique({ where: { id }, include: { stocktake_details: true } });
       if (!existing) throw new HttpError(404, "STOCKTAKE_NOT_FOUND", "Không tìm thấy phiếu kiểm kê");
-      const retainedSnapshot = new Map(existing.stocktake_details.map(line => [line.packagingId, Number(line.expected_qty || 0)]));
-      const warehouseChanged = existing.warehouseId !== input.warehouseId;
+      // Bản nháp không được còn phiếu điều chỉnh; dọn dữ liệu cũ nếu có.
+      await deleteStocktakeDocuments(tx, id);
       const details = [];
       for (const line of input.details) {
-        const expected = !warehouseChanged && retainedSnapshot.has(line.packagingId)
-          ? retainedSnapshot.get(line.packagingId)!
-          : await lockBalance(tx, line.packagingId, input.warehouseId);
+        // Luôn chụp lại tồn sổ theo ngày kiểm kê để sửa được snapshot cũ bị sai ngày.
+        const expected = await balanceAtDate(tx, line.packagingId, input.warehouseId, input.date);
         details.push({ packagingId: line.packagingId, expected_qty: expected, actual_qty: line.actualQuantity, difference: line.actualQuantity - expected });
       }
       await tx.stocktake_details.deleteMany({ where: { stocktakeId: id } });
-      const row = await tx.stocktakes.update({ where: { id }, data: { date: input.date, note: input.note, warehouseId: input.warehouseId, version: { increment: 1 }, stocktake_details: { create: details } }, include: stocktakeInclude });
+      const row = await tx.stocktakes.update({ where: { id }, data: { date: input.date, note: input.note, warehouseId: input.warehouseId, adjustmentTransactionId: null, reversalTransactionId: null, version: { increment: 1 }, stocktake_details: { create: details } }, include: stocktakeInclude });
       await recordAudit(tx, {
         action: "Cập nhật kiểm kê v1",
         details: row.code || String(id),
@@ -536,18 +632,20 @@ export const stocktakeService = {
       const document = await tx.stocktakes.findUnique({ where: { id }, include: stocktakeInclude });
       if (!document?.warehouseId) throw new HttpError(409, "MISSING_WAREHOUSE", "Phiếu kiểm kê chưa chọn kho");
       const warehouseId = document.warehouseId;
+      const dateKey = document.date || nowIso().slice(0, 10);
       const positive: any[] = [], negative: any[] = [];
       for (const line of document.stocktake_details) {
         if (!line.packagingId) continue;
-        const currentBalance = await lockBalance(tx, line.packagingId, warehouseId);
-        if (Math.abs(currentBalance - Number(line.expected_qty || 0)) > 0.0001) throw new HttpError(409, "BOOK_STOCK_CHANGED", `Tồn sổ sách của ${line.productpackagings?.sku || line.packagingId} đã thay đổi; hãy tải lại kiểm kê`);
-        const difference = Number(line.actual_qty || 0) - currentBalance;
+        // Đối chiếu với tồn sổ tại ngày kiểm kê, không phải tồn hiện tại.
+        const bookAtDate = await balanceAtDate(tx, line.packagingId, warehouseId, dateKey);
+        if (Math.abs(bookAtDate - Number(line.expected_qty || 0)) > 0.0001) throw new HttpError(409, "BOOK_STOCK_CHANGED", `Tồn sổ sách của ${line.productpackagings?.sku || line.packagingId} tại ngày ${dateKey} đã thay đổi; hãy tải lại kiểm kê`);
+        const difference = Number(line.actual_qty || 0) - bookAtDate;
         if (difference > 0.0001) positive.push({ line, quantity: difference });
         if (difference < -0.0001) negative.push({ line, quantity: Math.abs(difference) });
       }
       const now = nowIso();
       // occurredAt theo ngày kiểm kê (date), không phải ngày xử lý
-      const occurredAt = new Date(`${document.date || now.slice(0, 10)}T12:00:00.000Z`);
+      const occurredAt = new Date(`${dateKey}T12:00:00.000Z`);
       const postGroup = async (type: "IMPORT" | "EXPORT", lines: any[]) => {
         if (!lines.length) return;
         const scope = type === "IMPORT" ? "inventory_import" : "inventory_export";
@@ -579,25 +677,18 @@ export const stocktakeService = {
       return mapStocktake(row);
     }, { timeout: 30_000 });
   },
-  async cancel(id: number, input: InventoryCancelInput, userId: number) {
+  async cancel(id: number, input: InventoryCancelInput, userId: number, force = false) {
     return prisma.$transaction(async tx => {
       const current = await lockStocktake(tx, id); assertVersion(current, input.version);
       if (current.status !== "COMPLETED") throw new HttpError(409, "INVALID_STATUS", "Chỉ được hủy kiểm kê đã chốt");
       const document = await tx.stocktakes.findUnique({ where: { id }, include: stocktakeInclude });
       if (!document?.warehouseId) throw new HttpError(409, "MISSING_WAREHOUSE", "Phiếu kiểm kê chưa có kho");
-      const entries = await tx.inventory_ledger.findMany({ where: { sourceType: "STOCKTAKE", sourceId: id } });
       const now = nowIso(), occurredAt = new Date();
-      for (const originalDirection of ["IN", "OUT"] as const) {
-        const group = entries.filter(entry => entry.direction === originalDirection);
-        if (!group.length) continue;
-        for (const entry of group) {
-          const balance = await lockBalance(tx, entry.packagingId, entry.warehouseId), quantity = Number(entry.quantity);
-          if (originalDirection === "IN" && balance < quantity) throw new HttpError(409, "REVERSAL_STOCK_SHORTAGE", "Không đủ tồn để đảo kiểm kê");
-          await tx.productwarehouses.update({ where: { packagingId_warehouseId: { packagingId: entry.packagingId, warehouseId: entry.warehouseId } }, data: { stock_quantity: originalDirection === "IN" ? { decrement: quantity } : { increment: quantity }, updatedAt: now } });
-          await tx.inventory_ledger.create({ data: { sourceType: "STOCKTAKE_CANCEL", sourceId: id, sourceLineId: entry.sourceLineId, documentCode: document.code || String(id), direction: originalDirection === "IN" ? "OUT" : "IN", packagingId: entry.packagingId, warehouseId: entry.warehouseId, quantity: entry.quantity, unitCost: entry.unitCost, totalValue: entry.totalValue, reversalOfId: entry.id, occurredAt, createdBy: userId } });
-        }
-      }
-      const row = await tx.stocktakes.update({ where: { id }, data: { status: "CANCELLED", cancelledAt: occurredAt, cancelledBy: userId, cancelReason: input.reason, version: { increment: 1 } }, include: stocktakeInclude });
+      // Hoàn nguyên đúng phần chênh lệch kiểm kê đang còn hiệu lực, rồi xóa ledger
+      // kiểm kê để không còn bút toán treo sau khi phiếu đã hủy.
+      await releaseStocktakeLedger(tx, id, force);
+      await deleteStocktakeDocuments(tx, id);
+      const row = await tx.stocktakes.update({ where: { id }, data: { status: "CANCELLED", cancelledAt: occurredAt, cancelledBy: userId, cancelReason: input.reason, adjustmentTransactionId: null, reversalTransactionId: null, version: { increment: 1 } }, include: stocktakeInclude });
       await recordAudit(tx, {
         action: "Hủy kiểm kê v1",
         details: `${row.code}: ${input.reason}`,
@@ -614,27 +705,20 @@ export const stocktakeService = {
       return mapStocktake(row);
     }, { timeout: 30_000 });
   },
-  async unpost(id: number, version: number, userId: number) {
+  async unpost(id: number, version: number, userId: number, force = false) {
     return prisma.$transaction(async tx => {
       const current = await lockStocktake(tx, id); assertVersion(current, version);
       if (current.status !== "COMPLETED") throw new HttpError(409, "INVALID_STATUS", "Chỉ được hủy lưu kiểm kê đã chốt");
       const document = await tx.stocktakes.findUnique({ where: { id }, include: stocktakeInclude });
       if (!document?.warehouseId) throw new HttpError(409, "MISSING_WAREHOUSE", "Phiếu kiểm kê chưa có kho");
-      const entries = await tx.inventory_ledger.findMany({ where: { sourceType: "STOCKTAKE", sourceId: id } });
-      const now = nowIso(), occurredAt = new Date();
-      for (const originalDirection of ["IN", "OUT"] as const) {
-        const group = entries.filter(entry => entry.direction === originalDirection);
-        if (!group.length) continue;
-        for (const entry of group) {
-          const balance = await lockBalance(tx, entry.packagingId, entry.warehouseId), quantity = Number(entry.quantity);
-          if (originalDirection === "IN" && balance < quantity) throw new HttpError(409, "REVERSAL_STOCK_SHORTAGE", "Không đủ tồn để đảo kiểm kê");
-          await tx.productwarehouses.update({ where: { packagingId_warehouseId: { packagingId: entry.packagingId, warehouseId: entry.warehouseId } }, data: { stock_quantity: originalDirection === "IN" ? { decrement: quantity } : { increment: quantity }, updatedAt: now } });
-          await tx.inventory_ledger.create({ data: { sourceType: "STOCKTAKE_CANCEL", sourceId: id, sourceLineId: entry.sourceLineId, documentCode: document.code || String(id), direction: originalDirection === "IN" ? "OUT" : "IN", packagingId: entry.packagingId, warehouseId: entry.warehouseId, quantity: entry.quantity, unitCost: entry.unitCost, totalValue: entry.totalValue, reversalOfId: entry.id, occurredAt, createdBy: userId } });
-        }
-      }
-      await tx.stocktake_document_links_v1.deleteMany({ where: { stocktakeId: id } });
+      const now = nowIso();
+      // Hủy lưu = trả tồn kho về trạng thái trước khi chốt kiểm kê và dọn toàn bộ
+      // phiếu nhập/xuất điều chỉnh tự sinh, tránh còn sót "phiếu xuất" trong danh sách.
+      await releaseStocktakeLedger(tx, id, force);
+      await deleteStocktakeDocuments(tx, id);
       const row = await tx.stocktakes.update({ where: { id }, data: {
         status: "DRAFT", completedAt: null, completedBy: null, cancelledAt: null, cancelledBy: null, cancelReason: null,
+        adjustmentTransactionId: null, reversalTransactionId: null,
         version: { increment: 1 },
       }, include: stocktakeInclude });
       await recordAudit(tx, {
@@ -654,6 +738,8 @@ export const stocktakeService = {
     return prisma.$transaction(async tx => {
       const current = await lockStocktake(tx, id); assertVersion(current, input.version);
       if (current.status !== "DRAFT") throw new HttpError(409, "INVALID_STATUS", "Chỉ được xóa phiếu kiểm kê nháp");
+      // Dọn phiếu điều chỉnh còn sót lại từ dữ liệu cũ (nếu có) trước khi xóa nháp.
+      await deleteStocktakeDocuments(tx, id);
       await tx.stocktake_details.deleteMany({ where: { stocktakeId: id } });
       const row = await tx.stocktakes.delete({ where: { id } });
       await recordAudit(tx, {

@@ -16,11 +16,12 @@ Inventory V1 chuẩn hóa nhập/xuất kho thủ công và kiểm kê theo kho 
 ### Kiểm kê theo kho
 
 - Trạng thái: `DRAFT → COMPLETED → CANCELLED`.
-- Mỗi phiếu thuộc đúng một warehouse và lưu snapshot tồn sổ tại lúc lập phiếu.
-- Sửa số thực tế trong cùng warehouse không chụp lại snapshot, tránh che khuất biến động kho xảy ra sau khi lập.
-- Khi chốt, hệ thống khóa lại balance và so với snapshot. Bất kỳ thay đổi nào trả `409 BOOK_STOCK_CHANGED` và toàn bộ transaction rollback.
+- Mỗi phiếu thuộc đúng một warehouse và lưu snapshot tồn sổ tại **cuối ngày kiểm kê** (`GET /inventory/balances?warehouseId=&date=YYYY-MM-DD`), không dùng tồn hiện tại.
+- Sửa phiếu nháp luôn chụp lại snapshot theo ngày/kho đã chọn để sửa được dữ liệu cũ bị lấy sai ngày.
+- Khi chốt, hệ thống khóa balance và so với snapshot tại ngày kiểm kê. Bất kỳ thay đổi nào trả `409 BOOK_STOCK_CHANGED` và toàn bộ transaction rollback.
 - Chênh lệch tăng/giảm tạo các chứng từ điều chỉnh nhập/xuất riêng với `sourceModule = STOCKTAKE_V1`, detail, ledger và document links.
-- Hủy kiểm kê tạo chứng từ đảo thực `STOCKTAKE_REVERSAL_V1`, reversal ledger và links; không sửa hoặc xóa movement gốc.
+- Hủy lưu (`unpost`) hoàn nguyên đúng net ảnh hưởng của phiếu, xóa ledger kiểm kê và xóa các chứng từ điều chỉnh tự sinh, tránh còn sót phiếu xuất/nhập.
+- Hủy kiểm kê hoàn nguyên net, xóa ledger kiểm kê và dọn chứng từ điều chỉnh; trạng thái cuối là `CANCELLED`.
 
 ### Reconciliation
 
@@ -35,12 +36,13 @@ Inventory V1 chuẩn hóa nhập/xuất kho thủ công và kiểm kê theo kho 
 - `GET/PUT /api/v1/inventory/documents/:id`
 - `POST /api/v1/inventory/documents/:id/post`
 - `POST /api/v1/inventory/documents/:id/cancel`
-- `GET /api/v1/inventory/balances`
+- `GET /api/v1/inventory/balances?warehouseId=&date=YYYY-MM-DD`
 - `GET /api/v1/inventory/reconciliation`
 - `GET/POST /api/v1/inventory/stocktakes`
 - `GET/PUT /api/v1/inventory/stocktakes/:id`
 - `POST /api/v1/inventory/stocktakes/:id/complete`
-- `POST /api/v1/inventory/stocktakes/:id/cancel`
+- `POST /api/v1/inventory/stocktakes/:id/cancel` — body `{ version, reason, force? }`
+- `POST /api/v1/inventory/stocktakes/:id/unpost` — body `{ version, force? }`
 
 ## Quyền
 
@@ -55,8 +57,42 @@ Ba quyền lifecycle mới được cấp mặc định cho `ADMIN` và `W_MANAG
 ## UI
 
 - Trang Nhập/Xuất kho có các tab Chứng từ, Tồn theo kho và Đối soát ledger.
-- Trang Kiểm kê bắt buộc chọn kho, nạp snapshot theo kho, hỗ trợ lưu/sửa nháp, chốt và hủy/đảo.
+- Trang Kiểm kê bắt buộc chọn kho, nạp snapshot theo kho **và ngày kiểm kê**, hỗ trợ lưu/sửa nháp, chốt và hủy lưu.
 - Frontend dùng TanStack Query và helper `apiV1`, bao gồm refresh-token rotation hiện có.
+
+## Khôi phục tồn kho trước kiểm kê
+
+Khi một phiếu kiểm kê đã chốt bị sai, dùng script vận hành để hoàn nguyên đúng phần net ảnh hưởng, xóa ledger kiểm kê và xóa chứng từ điều chỉnh tự sinh (kể cả phiếu mồ côi không còn link):
+
+```bash
+# Xem danh sách phiếu (lọc theo tháng nếu cần)
+npx tsx scripts/restore-stocktake.ts --list
+npx tsx scripts/restore-stocktake.ts --list --month=2026-11
+
+# Chạy thử, không sửa dữ liệu
+npx tsx scripts/restore-stocktake.ts --code=KK00001
+npx tsx scripts/restore-stocktake.ts --month=2026-11
+
+# Áp dụng thật (tự sao lưu vào backups/, dọn phiếu mồ côi, tính lại tồn theo sổ kho)
+npx tsx scripts/restore-stocktake.ts --month=2026-11 --apply --yes --clean-orphans --recalc
+
+# Nếu hàng đã bị dùng sau kiểm kê và chấp nhận tồn âm
+npx tsx scripts/restore-stocktake.ts --month=2026-11 --apply --yes --force --clean-orphans --recalc
+
+# Xóa hẳn các phiếu kiểm kê nháp của tháng
+npx tsx scripts/restore-stocktake.ts --month=2026-11 --drafts-only --purge-drafts --apply --yes
+```
+
+Mặc định script giữ trạng thái hủy nếu phiếu đã `CANCELLED`, còn phiếu `COMPLETED` được đưa về `DRAFT`; dùng `--status=draft|cancelled` để ép trạng thái.
+
+Trên giao diện, các thao tác này nằm trong **DevTools → Kiểm kê kho** (và vẫn hiện trong tab **Script** ở nhóm cùng tên):
+
+- `Khôi phục kiểm kê (xem trước)` — chạy thử theo `month`, `code` hoặc `id`.
+- `Khôi phục kiểm kê (áp dụng)` — hoàn nguyên, dọn phiếu điều chỉnh/mồ côi, tính lại tồn.
+- `Khôi phục kiểm kê (cưỡng bức)` — như trên nhưng cho phép tồn âm.
+- `Xóa phiếu kiểm kê nháp theo tháng` — dọn các phiếu `DRAFT` sau khi đã khôi phục.
+
+Các script khác được nhóm theo mục đích: **Tồn kho & công nợ**, **Sản xuất**, **Dọn dẹp dữ liệu** và **Hệ thống**.
 
 ## Verification ngày 29/08/2026
 

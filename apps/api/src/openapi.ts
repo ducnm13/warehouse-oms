@@ -49,7 +49,7 @@ export const openApiDocument = {
     },
     "/inventory/documents/{id}/post": { post: { tags: ["Inventory"], summary: "Lưu phiếu kho", security: [{ bearerAuth: [] }], responses: { "200": { description: "Đã lưu" }, "409": { description: "Không đủ tồn hoặc sai trạng thái" } } } },
     "/inventory/documents/{id}/cancel": { post: { tags: ["Inventory"], summary: "Hủy và đảo phiếu kho", security: [{ bearerAuth: [] }], responses: { "200": { description: "Đã hủy" }, "409": { description: "Không thể đảo" } } } },
-    "/inventory/balances": { get: { tags: ["Inventory"], summary: "Số dư theo hàng và kho", security: [{ bearerAuth: [] }], responses: { "200": { description: "Thành công" } } } },
+    "/inventory/balances": { get: { tags: ["Inventory"], summary: "Số dư kho hiện tại hoặc tại cuối ngày (query date=YYYY-MM-DD)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Thành công" } } } },
     "/iam/permissions": { get: { tags: ["IAM"], summary: "Danh sách quyền", security: [{ bearerAuth: [] }], responses: { "200": { description: "Thành công" } } } },
     "/iam/roles": {
       get: { tags: ["IAM"], summary: "Danh sách vai trò", security: [{ bearerAuth: [] }], responses: { "200": { description: "Thành công" } } },
@@ -83,6 +83,7 @@ export const openApiDocument = {
     },
     "/inventory/stocktakes/{id}/complete": { post: { tags: ["Inventory"], summary: "Chốt kiểm kê và ghi adjustment ledger", security: [{ bearerAuth: [] }], responses: { "200": { description: "Đã chốt" }, "409": { description: "Tồn sổ đã thay đổi" } } } },
     "/inventory/stocktakes/{id}/cancel": { post: { tags: ["Inventory"], summary: "Hủy và đảo kiểm kê", security: [{ bearerAuth: [] }], responses: { "200": { description: "Đã hủy" }, "409": { description: "Không thể đảo" } } } },
+    "/inventory/stocktakes/{id}/unpost": { post: { tags: ["Inventory"], summary: "Hủy lưu kiểm kê, hoàn nguyên tồn và xóa phiếu điều chỉnh", security: [{ bearerAuth: [] }], responses: { "200": { description: "Đã hủy lưu" }, "409": { description: "Không đủ tồn để hoàn nguyên (có thể gửi force=true)" } } } },
     "/warehouse-transfers": {
       get: { tags: ["Warehouse Transfers"], summary: "Danh sách chuyển kho hai bước", security: [{ bearerAuth: [] }], responses: { "200": { description: "Thành công" } } },
       post: { tags: ["Warehouse Transfers"], summary: "Tạo phiếu chuyển kho nháp", security: [{ bearerAuth: [] }], responses: { "201": { description: "Đã tạo nháp" }, "422": { description: "Dữ liệu không hợp lệ" } } },

@@ -29,6 +29,13 @@ export const inventoryUpdateSchema = inventoryDraftSchema.extend({ version: z.co
 export const inventoryActionSchema = z.object({ version: z.coerce.number().int().positive() });
 export const inventoryCancelSchema = inventoryActionSchema.extend({ reason: z.string().trim().min(3).max(500) });
 export const inventoryDeleteSchema = inventoryActionSchema;
+export const stocktakeActionSchema = inventoryActionSchema.extend({
+  // Cho phép hoàn nguyên kiểm kê kể cả khi tồn hiện tại không đủ (có thể âm kho).
+  force: z.boolean().optional().default(false),
+});
+export const stocktakeCancelSchema = stocktakeActionSchema.extend({
+  reason: z.string().trim().min(3).max(500),
+});
 export const inventoryListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -43,6 +50,8 @@ export const inventoryListQuerySchema = z.object({
 export const inventoryBalanceQuerySchema = z.object({
   warehouseId: z.coerce.number().int().positive().optional(),
   search: z.string().trim().max(255).optional(),
+  // Số dư tại cuối ngày (YYYY-MM-DD); bỏ trống = số dư hiện tại.
+  date: z.iso.date().optional(),
 });
 
 export const stocktakeLineSchema = z.object({

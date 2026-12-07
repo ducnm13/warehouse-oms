@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { inventoryActionSchema, inventoryBalanceQuerySchema, inventoryCancelSchema, inventoryDeleteSchema, inventoryDraftSchema, inventoryListQuerySchema, inventoryUpdateSchema, numericIdParamsSchema, stocktakeDraftSchema, stocktakeListQuerySchema, stocktakeUpdateSchema } from "@challenge/contracts";
+import { inventoryActionSchema, inventoryBalanceQuerySchema, inventoryCancelSchema, inventoryDeleteSchema, inventoryDraftSchema, inventoryListQuerySchema, inventoryUpdateSchema, numericIdParamsSchema, stocktakeActionSchema, stocktakeCancelSchema, stocktakeDraftSchema, stocktakeListQuerySchema, stocktakeUpdateSchema } from "@challenge/contracts";
 import { asyncHandler } from "../../common/async-handler";
 import { authenticateV1, requirePermission } from "../../common/authenticate";
 import { validateBody, validateParams, validateQuery } from "../../common/validate";
@@ -23,6 +23,6 @@ inventoryRouter.get("/stocktakes", requirePermission("inventory.view"), validate
 inventoryRouter.get("/stocktakes/:id", requirePermission("inventory.view"), validateParams(numericIdParamsSchema), asyncHandler(stocktakeController.get));
 inventoryRouter.post("/stocktakes", requirePermission("inventory.stocktake"), validateBody(stocktakeDraftSchema), asyncHandler(stocktakeController.create));
 inventoryRouter.put("/stocktakes/:id", requirePermission("inventory.stocktake"), validateParams(numericIdParamsSchema), validateBody(stocktakeUpdateSchema), asyncHandler(stocktakeController.update));
-inventoryRouter.post("/stocktakes/:id/complete", requirePermission("inventory.stocktake"), validateParams(numericIdParamsSchema), validateBody(inventoryActionSchema), asyncHandler(stocktakeController.complete));
-inventoryRouter.post("/stocktakes/:id/cancel", requirePermission("inventory.cancel"), validateParams(numericIdParamsSchema), validateBody(inventoryCancelSchema), asyncHandler(stocktakeController.cancel));
-inventoryRouter.post("/stocktakes/:id/unpost", requirePermission("inventory.stocktake"), validateParams(numericIdParamsSchema), validateBody(inventoryActionSchema), asyncHandler(stocktakeController.unpost));
+inventoryRouter.post("/stocktakes/:id/complete", requirePermission("inventory.stocktake"), validateParams(numericIdParamsSchema), validateBody(stocktakeActionSchema), asyncHandler(stocktakeController.complete));
+inventoryRouter.post("/stocktakes/:id/cancel", requirePermission("inventory.cancel"), validateParams(numericIdParamsSchema), validateBody(stocktakeCancelSchema), asyncHandler(stocktakeController.cancel));
+inventoryRouter.post("/stocktakes/:id/unpost", requirePermission("inventory.stocktake"), validateParams(numericIdParamsSchema), validateBody(stocktakeActionSchema), asyncHandler(stocktakeController.unpost));

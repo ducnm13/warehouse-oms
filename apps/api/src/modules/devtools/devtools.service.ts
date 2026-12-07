@@ -60,6 +60,7 @@ export type DevScript = {
 	description: string;
 	command: string;
 	args: string[];
+	group?: string;
 	dangerous: boolean;
 	confirmPhrase?: string;
 	timeoutMs: number;
@@ -70,6 +71,7 @@ export type DevScript = {
 const SCRIPTS: DevScript[] = [
 	{
 		id: "sync-production-materials",
+		group: "Sản xuất",
 		label: "Đồng bộ lệnh sản xuất với phiếu xuất nguyên vật liệu",
 		description:
 			"Đồng bộ số lượng, đơn giá vốn và thành tiền từ phiếu xuất kho (EXPORT + POSTED) sang production_order_materials_v1.",
@@ -100,6 +102,7 @@ const SCRIPTS: DevScript[] = [
 	},
 	{
 		id: "reset-operational-dry-run",
+		group: "Dọn dẹp dữ liệu",
 		label: "Kiểm tra dữ liệu nghiệp vụ",
 		description:
 			"Chạy thử script reset dữ liệu nghiệp vụ (chỉ đếm, không xóa).",
@@ -110,6 +113,7 @@ const SCRIPTS: DevScript[] = [
 	},
 	{
 		id: "reset-operational",
+		group: "Dọn dẹp dữ liệu",
 		label: "Xóa dữ liệu nghiệp vụ",
 		description:
 			"Xóa đơn bán/mua, phiếu kho, công nợ, sản xuất… Giữ danh mục, khách hàng, nhà cung cấp, tồn đầu kỳ.",
@@ -121,6 +125,7 @@ const SCRIPTS: DevScript[] = [
 	},
 	{
 		id: "reset-sales",
+		group: "Dọn dẹp dữ liệu",
 		label: "Xóa toàn bộ dữ liệu bán hàng",
 		description:
 			"Chạy script reset-sales-data.ts (xóa cả tồn đầu kỳ và tồn kho hiện tại).",
@@ -132,6 +137,7 @@ const SCRIPTS: DevScript[] = [
 	},
 	{
 		id: "reset-month-dry-run",
+		group: "Dọn dẹp dữ liệu",
 		label: "Kiểm tra chứng từ theo tháng",
 		description:
 			"Chạy thử script xóa chứng từ theo tháng (chỉ đếm, không xóa).",
@@ -151,6 +157,7 @@ const SCRIPTS: DevScript[] = [
 	},
 	{
 		id: "reset-month",
+		group: "Dọn dẹp dữ liệu",
 		label: "Xóa chứng từ theo tháng",
 		description:
 			"Hoàn tác kho/công nợ và xóa toàn bộ chứng từ phát sinh trong tháng đã chọn, giữ lại lệnh sản xuất, danh mục và tồn đầu kỳ.",
@@ -177,6 +184,7 @@ const SCRIPTS: DevScript[] = [
 	},
 	{
 		id: "recalculate-stock-preview",
+		group: "Tồn kho & công nợ",
 		label: "Tính lại tồn kho & công nợ (xem trước)",
 		description:
 			"Chạy thử tính lại tồn kho từ tồn đầu kỳ + sổ kho và trạng thái thanh toán/công nợ. Chỉ hiển thị chênh lệch, không ghi dữ liệu.",
@@ -196,6 +204,7 @@ const SCRIPTS: DevScript[] = [
 	},
 	{
 		id: "recalculate-stock",
+		group: "Tồn kho & công nợ",
 		label: "Tính lại tồn kho & công nợ",
 		description:
 			"Ghi đè tồn kho hiện tại theo tồn đầu kỳ + sổ kho đến hết tháng đã chọn và tính lại trạng thái thanh toán/công nợ.",
@@ -221,7 +230,188 @@ const SCRIPTS: DevScript[] = [
 		],
 	},
 	{
+		id: "restore-stocktake-preview",
+		group: "Kiểm kê kho",
+		label: "Khôi phục kiểm kê (xem trước)",
+		description:
+			"Xem ảnh hưởng tồn kho, phiếu nhập/xuất điều chỉnh và phiếu STOCKTAKE_V1 mồ côi theo mã/ID/tháng. Không ghi dữ liệu.",
+		command: "npx",
+		args: [
+			"tsx",
+			"scripts/restore-stocktake.ts",
+			"--month={{month}}",
+			"--code={{code}}",
+			"--id={{id}}",
+			"--status={{status}}",
+		],
+		dangerous: false,
+		timeoutMs: 180_000,
+		params: [
+			{
+				name: "month",
+				label: "Tháng (YYYY-MM)",
+				placeholder: "VD: 2026-11",
+				required: false,
+				pattern: "^\\d{4}-(0[1-9]|1[0-2])$",
+			},
+			{
+				name: "code",
+				label: "Mã phiếu kiểm kê",
+				placeholder: "VD: KK00001 (trống = theo tháng)",
+				required: false,
+			},
+			{
+				name: "id",
+				label: "ID phiếu kiểm kê",
+				placeholder: "VD: 12 (trống = theo tháng)",
+				required: false,
+			},
+			{
+				name: "status",
+				label: "Trạng thái sau khôi phục",
+				placeholder: "keep | draft | cancelled (trống = keep)",
+				required: false,
+			},
+		],
+	},
+	{
+		id: "restore-stocktake-apply",
+		group: "Kiểm kê kho",
+		label: "Khôi phục kiểm kê (áp dụng)",
+		description:
+			"Hoàn nguyên tồn kho, xóa ledger kiểm kê, xóa phiếu nhập/xuất tự sinh và phiếu mồ côi; tính lại tồn theo sổ kho. Không hoàn nguyên được nếu tồn sau đó âm — dùng bản cưỡng bức.",
+		command: "npx",
+		args: [
+			"tsx",
+			"scripts/restore-stocktake.ts",
+			"--month={{month}}",
+			"--code={{code}}",
+			"--id={{id}}",
+			"--status={{status}}",
+			"--clean-orphans",
+			"--recalc",
+			"--apply",
+			"--yes",
+		],
+		dangerous: true,
+		confirmPhrase: "KHOI PHUC KIEM KE",
+		timeoutMs: 300_000,
+		backupBeforeRun: true,
+		params: [
+			{
+				name: "month",
+				label: "Tháng (YYYY-MM)",
+				placeholder: "VD: 2026-11",
+				required: false,
+				pattern: "^\\d{4}-(0[1-9]|1[0-2])$",
+			},
+			{
+				name: "code",
+				label: "Mã phiếu kiểm kê",
+				placeholder: "VD: KK00001 (trống = theo tháng)",
+				required: false,
+			},
+			{
+				name: "id",
+				label: "ID phiếu kiểm kê",
+				placeholder: "VD: 12 (trống = theo tháng)",
+				required: false,
+			},
+			{
+				name: "status",
+				label: "Trạng thái sau khôi phục",
+				placeholder: "keep | draft | cancelled (trống = keep)",
+				required: false,
+			},
+		],
+	},
+	{
+		id: "restore-stocktake-force",
+		group: "Kiểm kê kho",
+		label: "Khôi phục kiểm kê (cưỡng bức)",
+		description:
+			"Giống bản áp dụng nhưng cho phép tồn âm sau khôi phục. Dùng khi hàng đã bị bán/xuất sau thời điểm kiểm kê.",
+		command: "npx",
+		args: [
+			"tsx",
+			"scripts/restore-stocktake.ts",
+			"--month={{month}}",
+			"--code={{code}}",
+			"--id={{id}}",
+			"--status={{status}}",
+			"--clean-orphans",
+			"--recalc",
+			"--force",
+			"--apply",
+			"--yes",
+		],
+		dangerous: true,
+		confirmPhrase: "KHOI PHUC KIEM KE",
+		timeoutMs: 300_000,
+		backupBeforeRun: true,
+		params: [
+			{
+				name: "month",
+				label: "Tháng (YYYY-MM)",
+				placeholder: "VD: 2026-11",
+				required: false,
+				pattern: "^\\d{4}-(0[1-9]|1[0-2])$",
+			},
+			{
+				name: "code",
+				label: "Mã phiếu kiểm kê",
+				placeholder: "VD: KK00001 (trống = theo tháng)",
+				required: false,
+			},
+			{
+				name: "id",
+				label: "ID phiếu kiểm kê",
+				placeholder: "VD: 12 (trống = theo tháng)",
+				required: false,
+			},
+			{
+				name: "status",
+				label: "Trạng thái sau khôi phục",
+				placeholder: "keep | draft | cancelled (trống = keep)",
+				required: false,
+			},
+		],
+	},
+	{
+		id: "restore-stocktake-purge-drafts",
+		group: "Kiểm kê kho",
+		label: "Xóa phiếu kiểm kê nháp theo tháng",
+		description:
+			"Dọn các phiếu kiểm kê đang ở trạng thái DRAFT trong tháng đã chọn (sau khi đã khôi phục tồn kho).",
+		command: "npx",
+		args: [
+			"tsx",
+			"scripts/restore-stocktake.ts",
+			"--month={{month}}",
+			"--drafts-only",
+			"--purge-drafts",
+			"--clean-orphans",
+			"--recalc",
+			"--apply",
+			"--yes",
+		],
+		dangerous: true,
+		confirmPhrase: "XOA PHIEU KIEM KE NHAP",
+		timeoutMs: 300_000,
+		backupBeforeRun: true,
+		params: [
+			{
+				name: "month",
+				label: "Tháng (YYYY-MM)",
+				placeholder: "VD: 2026-11",
+				required: true,
+				pattern: "^\\d{4}-(0[1-9]|1[0-2])$",
+			},
+		],
+	},
+	{
 		id: "dump-database",
+		group: "Hệ thống",
 		label: "Dump cơ sở dữ liệu",
 		description:
 			"Xuất toàn bộ cấu trúc và dữ liệu ra file .sql trong thư mục backups/.",
@@ -232,6 +422,7 @@ const SCRIPTS: DevScript[] = [
 	},
 	{
 		id: "typecheck",
+		group: "Hệ thống",
 		label: "Kiểm tra kiểu TypeScript",
 		description: "Chạy npm run typecheck trên toàn bộ workspace.",
 		command: "npm",
@@ -241,6 +432,7 @@ const SCRIPTS: DevScript[] = [
 	},
 	{
 		id: "build",
+		group: "Hệ thống",
 		label: "Build production",
 		description: "Chạy npm run build (tsc + vite build).",
 		command: "npm",
@@ -251,6 +443,7 @@ const SCRIPTS: DevScript[] = [
 	},
 	{
 		id: "prisma-push",
+		group: "Hệ thống",
 		label: "Đồng bộ schema Prisma",
 		description: "Chạy prisma db push — có thể thay đổi cấu trúc CSDL.",
 		command: "npm",
@@ -819,6 +1012,7 @@ export const devtoolsService = {
 	scripts() {
 		return SCRIPTS.map(script => ({
 			id: script.id,
+			group: script.group || "Khác",
 			label: script.label,
 			description: script.description,
 			dangerous: script.dangerous,
@@ -875,6 +1069,7 @@ export const devtoolsService = {
 				}
 				if (
 					definition?.pattern &&
+					value &&
 					!new RegExp(definition.pattern).test(value)
 				) {
 					throw new HttpError(

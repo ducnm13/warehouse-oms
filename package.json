@@ -26,6 +26,7 @@
 		"db:dump": "tsx scripts/dump-database.ts",
 		"db:recalculate": "tsx scripts/recalculate-app-data.ts",
 		"db:reconcile": "tsx scripts/reconcile-ledgers.ts",
+		"db:restore-stocktake": "tsx scripts/restore-stocktake.ts",
 		"kiotviet:doctor": "node scripts/kiotviet-doctor.mjs",
 		"kiotviet:refresh-details": "tsx scripts/kiotviet-refresh-details.ts"
 	},
