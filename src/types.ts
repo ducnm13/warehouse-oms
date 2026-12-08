@@ -512,6 +512,11 @@ export interface InventorySummaryReportV1 {
 		closingValue: number;
 		projectionDifference: number;
 	};
+	valueByCategory: {
+		PRODUCT: number;
+		MATERIAL: number;
+		PACKAGING: number;
+	};
 	valueCoverageComplete: boolean;
 }
 export interface InventoryByProductReportV1 {

@@ -28,6 +28,7 @@ import Purchases from './pages/Purchases';
 import FinancialDashboard from './pages/FinancialDashboard';
 import Debt from './pages/Debt';
 import ReportsIndex from './pages/reports/ReportsIndex';
+import MonthlySummaryReport from './pages/reports/MonthlySummaryReport';
 import FinancialSummaryReport from './pages/reports/FinancialSummaryReport';
 import SalesProfitReport from './pages/reports/SalesProfitReport';
 import SalesByCustomerReport from './pages/reports/SalesByCustomerReport';
@@ -210,6 +211,7 @@ const AppRoutes = () => {
           <Route path="/inventory-report" element={<Navigate to="/reports" replace />} />
           <Route path="/reports" element={<ReportsIndex />} />
           <Route path="/reports/financial" element={<MoneyReportGuard><FinancialSummaryReport /></MoneyReportGuard>} />
+          <Route path="/reports/monthly-summary" element={<MoneyReportGuard><MonthlySummaryReport /></MoneyReportGuard>} />
           <Route path="/reports/sales-profit" element={<MoneyReportGuard><SalesProfitReport /></MoneyReportGuard>} />
           <Route path="/reports/sales-customer" element={<MoneyReportGuard><SalesByCustomerReport /></MoneyReportGuard>} />
           <Route path="/reports/sales-product" element={<MoneyReportGuard><SalesByProductReport /></MoneyReportGuard>} />

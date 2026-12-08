@@ -189,3 +189,25 @@ reportingRouter.get(
 	validateQuery(financialSummaryReportQuerySchema),
 	asyncHandler(reportingController.financialSummary),
 );
+reportingRouter.get(
+	"/monthly-summary/export",
+	denyWarehouseMoneyReport,
+	requirePermission("report.export"),
+	asyncHandler(reportingController.monthlySummaryExport),
+);
+reportingRouter.get(
+	"/monthly-summary/files",
+	asyncHandler(reportingController.monthlySummaryFiles),
+);
+reportingRouter.post(
+	"/monthly-summary/cleanup",
+	denyWarehouseMoneyReport,
+	requirePermission("report.export"),
+	asyncHandler(reportingController.monthlySummaryCleanup),
+);
+reportingRouter.get(
+	"/monthly-summary/files/:name",
+	denyWarehouseMoneyReport,
+	requirePermission("report.export"),
+	asyncHandler(reportingController.monthlySummaryFile),
+);

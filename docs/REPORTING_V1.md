@@ -58,6 +58,50 @@ Reporting V1 hợp nhất dữ liệu từ các ledger và snapshot đã ghi s�
 - Không cộng quantity của các nguyên vật liệu khác đơn vị trong summary. Summary chỉ cộng giá trị tiền và đếm dòng vượt/tiết kiệm định mức.
 - V1 chưa có standard cost riêng, vì vậy chưa tách price variance và usage variance.
 
+## Báo cáo tổng hợp tháng (Excel 14 sheet)
+
+Trang **Báo cáo → Báo cáo tổng hợp tháng** xuất một workbook gồm 13 sheet theo mẫu kế toán. Tên các sheet kênh lấy theo tên khách hàng/nhóm khách hiện có trong CSDL:
+
+| Sheet | Nguồn dữ liệu |
+|---|---|
+| BG | Bảng giá gán cho nhóm Khách lẻ / Nội Bộ / Đại lý-NPP / Tài xế |
+| XNT Kho TP | Sổ kho thành phẩm; cột lắp ráp lấy từ phiếu xuất lý do `Lắp ráp lệnh...` |
+| XNT Kho NVL | Sổ kho nguyên vật liệu |
+| Xuất mẫu | Danh sách phiếu xuất kho lý do Mẫu/Sampling, kèm diễn giải và người nhận |
+| QUÀ TẶNG | Đơn bán cho khách `QUÀ TẶNG` |
+| CÀ PHÊ BẢO MINH | Đơn bán cho khách `CÀ PHÊ BẢO MINH` |
+| TMĐT - Shopee | Đơn bán cho khách `TMĐT - Shopee` |
+| Tài xế | Đơn bán cho nhóm khách `Tài xế` |
+| PHÒNG KINH DOANH - CHALLENGE | Đơn bán cho khách `PHÒNG KINH DOANH` |
+| Sampling | Đơn bán có ghi chú `SAMPLING` |
+| Đại lý-NPP | Cộng số lượng khách thuộc nhóm `Đại lý/NPP`, trừ đơn Sampling |
+| KHO TRUNG TÂM - CÀ PHÊ BẢO MINH | Đơn bán cho khách `KHO TRUNG TÂM` |
+| Khách lẻ | Đơn bán cho khách `Khách lẻ` |
+| Xuất hủy | Phiếu xuất lý do hết date / bể vỡ / hủy |
+
+Giá vốn ưu tiên lấy từ **bảng tính giá thành đã chốt (`product_cost_sheets` status `POSTED`) gần nhất trong kỳ**; nếu chưa có mới fallback đơn giá nhập gần nhất / đơn giá mua / giá vốn bảng giá. Giá bán NPP / MiniMart / Tài xế lấy từ bảng giá của nhóm khách tương ứng. Số lượng các sheet kênh lấy từ báo cáo bán hàng theo khách hàng, đã trừ phiếu trả hàng `POSTED` trong kỳ; NPP cộng toàn bộ khách thuộc nhóm `Đại lý/NPP`.
+
+Sheet **XNT Kho TP** có thêm khối **Đối chiếu số lượng xuất kho** ở cuối sheet:
+- Xuất bán hàng theo các sheet kênh (không gồm hủy).
+- Xuất bán hàng theo sổ kho.
+- Chênh lệch sổ kho vs đơn bán.
+- Xuất lắp ráp.
+- Xuất hủy.
+- Xuất mẫu và xuất khác không nằm trong sheet kênh.
+- Tổng xuất kho TP (gồm hủy / không gồm hủy) và chênh lệch còn lại.
+
+Dòng tổng của XNT Kho TP cũng cộng các cột số lượng: đầu kỳ, lắp ráp, nhập, xuất, cuối kỳ.
+
+File được lưu trong `generated-reports/` (có thể đổi bằng `MONTHLY_REPORT_DIR`). Scheduler kiểm tra 6 giờ/lần và tự tạo báo cáo của tháng trước nếu chưa có; có thể tắt bằng `MONTHLY_REPORT_ENABLED=false`.
+
+### Dọn dẹp file báo cáo
+
+- Mặc định giữ **12 tháng gần nhất** và tối đa **24 file**; file cũ hơn bị xóa tự động mỗi lần scheduler chạy.
+- Cấu hình bằng `MONTHLY_REPORT_RETENTION_MONTHS` và `MONTHLY_REPORT_MAX_FILES`.
+- Trên giao diện có nút **Dọn file cũ** để chạy ngay, kèm xác nhận.
+- Có thể đặt `MONTHLY_REPORT_DIR=/var/lib/challenge-erp/reports` để file báo cáo không nằm trong thư mục project, giúp VPS gọn hơn.
+- API dọn file: `POST /api/v1/reports/monthly-summary/cleanup` (cần `report.export`).
+
 ## API
 
 - `GET /api/v1/reports/inventory-summary`
@@ -65,6 +109,9 @@ Reporting V1 hợp nhất dữ liệu từ các ledger và snapshot đã ghi s�
 - `GET /api/v1/reports/sales-profit`
 - `GET /api/v1/reports/operations`
 - `GET /api/v1/reports/production-variance`
+- `GET /api/v1/reports/monthly-summary/export?month=YYYY-MM`
+- `GET /api/v1/reports/monthly-summary/files`
+- `GET /api/v1/reports/monthly-summary/files/:name`
 
 Query sử dụng `from`, `to`, warehouse và các filter theo từng báo cáo. Khoảng ngày là inclusive.
 

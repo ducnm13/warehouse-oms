@@ -76,6 +76,44 @@ export const reportingRepository = {
 			...filter.params,
 		);
 	},
+	inventoryValueByCategory(query: { warehouseId?: number }) {
+		const params: unknown[] = [];
+		const warehouseFilter = query.warehouseId
+			? "WHERE pw.warehouseId=?"
+			: "";
+		if (query.warehouseId) params.push(query.warehouseId);
+		return prisma.$queryRawUnsafe<any[]>(
+			`SELECT COALESCE(pr.category,'') category,
+      COALESCE(SUM(COALESCE(pw.stock_quantity,0)),0) quantity,
+      COALESCE(SUM(
+        COALESCE(pw.stock_quantity,0) *
+        COALESCE(cost.unitCost, price.lastPrice, 0)
+      ),0) value
+      FROM productwarehouses pw
+      JOIN productpackagings pp ON pp.id=pw.packagingId
+      JOIN products pr ON pr.id=pp.productId
+      LEFT JOIN (
+        SELECT l.packagingId, l.unitCost
+        FROM inventory_ledger l
+        JOIN (
+          SELECT packagingId, MAX(id) maxId
+          FROM inventory_ledger
+          WHERE direction='IN' AND unitCost IS NOT NULL AND unitCost > 0
+          GROUP BY packagingId
+        ) latest ON latest.maxId=l.id
+      ) cost ON cost.packagingId=pp.id
+      LEFT JOIN (
+        SELECT pdd.packagingId, pdd.unitPrice lastPrice
+        FROM purchase_document_details pdd
+        JOIN (
+          SELECT packagingId, MAX(id) maxId FROM purchase_document_details GROUP BY packagingId
+        ) latest ON latest.maxId=pdd.id
+      ) price ON price.packagingId=pp.id
+      ${warehouseFilter}
+      GROUP BY pr.category`,
+			...params,
+		);
+	},
 	inventoryByProduct(query: InventoryQuery) {
 		const warehouseFilter = query.warehouseId ? " AND warehouseId=?" : "";
 		const params: unknown[] = [];
@@ -708,12 +746,19 @@ export const reportingRepository = {
       LEFT JOIN (SELECT orderId, SUM(totalValue) materialValue FROM production_order_materials_v1 GROUP BY orderId) ordMaterials ON ordMaterials.orderId=po.id
       LEFT JOIN (
         SELECT po2.id orderId, SUM(COALESCE(itd.totalValue, itd.quantity * itd.unitCost, 0)) issueValue
-        FROM productionorders po2
-        JOIN inventorytransactiondetails itd ON (
+        FROM inventorytransactiondetails itd
+        JOIN inventorytransactions it ON it.id = itd.transactionId
+        JOIN productionorders po2 ON (
           itd.productionOrderId = po2.id
           OR itd.batchNumber = po2.code
+          OR (
+            (itd.productionOrderId IS NULL AND (itd.batchNumber IS NULL OR itd.batchNumber = ''))
+            AND (
+              it.note LIKE CONCAT('%', po2.code, '%')
+              OR it.reason LIKE CONCAT('%', po2.code, '%')
+            )
+          )
         )
-        JOIN inventorytransactions it ON it.id = itd.transactionId
         WHERE it.type = 'EXPORT'
           AND it.documentStatus = 'POSTED'
           AND it.cancelledAt IS NULL

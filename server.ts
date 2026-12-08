@@ -1153,6 +1153,13 @@ async function startServer() {
 	);
 	startKiotVietSyncWorker();
 
+	// Tự động tạo báo cáo tổng hợp tháng trước vào đầu mỗi tháng (và bù nếu
+	// server từng dừng). Tắt bằng MONTHLY_REPORT_ENABLED=false.
+	const { startMonthlySummaryScheduler } = await import(
+		"./apps/api/src/modules/reporting/monthly-summary.scheduler"
+	);
+	startMonthlySummaryScheduler();
+
 	// Tự động đồng bộ trạng thái SPX cho đơn online (mặc định 15 phút/lần).
 	// Tắt bằng SPX_SYNC_ENABLED=false, đổi chu kỳ bằng SPX_SYNC_MINUTES.
 	const spxSyncMinutes = Number(process.env.SPX_SYNC_MINUTES || 15);

@@ -19,4 +19,25 @@ export const reportingController = {
   async salesReturns(req: Request, res: Response) { res.json({ success: true, message: "Lấy báo cáo trả hàng bán thành công", data: await reportingService.salesReturns(req.query as any) }); },
   async stockOnHand(req: Request, res: Response) { res.json({ success: true, message: "Lấy báo cáo tồn kho hiện tại thành công", data: await reportingService.stockOnHand(req.query as any) }); },
   async financialSummary(req: Request, res: Response) { res.json({ success: true, message: "Lấy báo cáo tài chính tổng quan thành công", data: await reportingService.financialSummary(req.query as any) }); },
+  async monthlySummaryExport(req: Request, res: Response) {
+    const report = await reportingService.monthlySummaryExport(String(req.query.month || ""));
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${report.filename}"; filename*=UTF-8''${encodeURIComponent(report.displayName)}`,
+    );
+    res.send(report.buffer);
+  },
+  async monthlySummaryFiles(_req: Request, res: Response) {
+    res.json({ success: true, message: "Lấy danh sách báo cáo đã tạo thành công", data: await reportingService.monthlySummaryFiles() });
+  },
+  async monthlySummaryCleanup(_req: Request, res: Response) {
+    res.json({ success: true, message: "Đã dọn file báo cáo cũ", data: await reportingService.monthlySummaryCleanup() });
+  },
+  async monthlySummaryFile(req: Request, res: Response) {
+    const report = await reportingService.monthlySummaryFile(String(req.params.name || ""));
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${report.name}"`);
+    res.send(report.buffer);
+  },
 };

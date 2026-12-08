@@ -75,7 +75,7 @@ const emptyLine = (): Line => ({
 	warehouseId: 0,
 	quantity: 1,
 	unitPrice: 0,
-	taxRate: 8,
+	taxRate: 0,
 	note: "",
 });
 const statusMeta = {

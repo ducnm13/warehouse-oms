@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Copy } from "lucide-react";
 import ReportPeriodFilter from "../../components/ReportPeriodFilter";
 import SearchableSelect from "../../components/SearchableSelect";
 import RightDrawer from "../../components/RightDrawer";
 import { apiV1 } from "../../lib/apiV1";
 import {
+	copyRowsToClipboard,
 	ExportButton,
 	FilterBar,
 	money,
@@ -122,6 +124,36 @@ export default function SalesByCustomerReport() {
 	const detail = detailQuery.data?.data;
 	const detailRows = detail?.rows || [];
 	const exportExcel = useReportExport();
+	const detailCopyColumns = [
+		{ header: "STT", value: (_row: CustomerItem, index: number) => index + 1 },
+		{ header: "Mã hàng", value: (row: CustomerItem) => row.sku || "" },
+		{ header: "Tên hàng hóa", value: (row: CustomerItem) => row.productName },
+		{ header: "Quy cách", value: (row: CustomerItem) => row.packagingName },
+		{ header: "ĐVT", value: (row: CustomerItem) => row.unit || "" },
+		{ header: "Số lượng đã bán", value: (row: CustomerItem) => row.quantity },
+	];
+	// Khi bôi đen bảng và Ctrl+C, thay số đã định dạng bằng số thô để Excel hiểu đúng.
+	const onDetailCopy = (event: React.ClipboardEvent<HTMLTableElement>) => {
+		const selection = window.getSelection();
+		if (!selection || selection.isCollapsed || !selection.rangeCount) return;
+		const table = event.currentTarget;
+		if (!selection.containsNode(table, true)) return;
+		const selectedRows = Array.from(
+			table.querySelectorAll<HTMLTableRowElement>("tbody tr"),
+		).filter(row => selection.containsNode(row, true));
+		if (!selectedRows.length) return;
+		if (selectedRows.length <= 1 && !selection.toString().includes("\n")) return;
+		const text = selectedRows
+			.map(row =>
+				Array.from(row.querySelectorAll<HTMLTableCellElement>("td"))
+					.map(cell => cell.getAttribute("data-copy-value") ?? (cell.textContent || "").trim())
+					.join("\t"),
+			)
+			.join("\n");
+		if (!text) return;
+		event.clipboardData.setData("text/plain", text);
+		event.preventDefault();
+	};
 	const onExport = () =>
 		exportExcel(
 			`Bao_cao_ban_hang_theo_khach_${from}_${to}.xlsx`,
@@ -273,8 +305,21 @@ export default function SalesByCustomerReport() {
 							<b className="block text-lg">{qty(detail?.summary.quantity || 0)}</b>
 						</div>
 					</div>
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						<p className="text-xs text-slate-500">
+							Bôi đen bảng rồi Ctrl+C hoặc bấm Sao chép — số lượng được dán vào Excel ở dạng số thô.
+						</p>
+						<button
+							type="button"
+							className="erp-btn"
+							disabled={!detailRows.length}
+							onClick={() => void copyRowsToClipboard(detailCopyColumns, detailRows)}
+						>
+							<Copy size={15} /> Sao chép
+						</button>
+					</div>
 					<div className="overflow-x-auto rounded-lg border border-slate-200">
-						<table className="erp-table w-full min-w-[720px]">
+						<table className="erp-table w-full min-w-[720px]" onCopy={onDetailCopy}>
 							<thead>
 								<tr>
 									<th>STT</th>
@@ -304,7 +349,7 @@ export default function SalesByCustomerReport() {
 										<td>{item.productName}</td>
 										<td>{item.packagingName}</td>
 										<td>{item.unit || "-"}</td>
-										<td className="text-right font-semibold">
+										<td className="text-right font-semibold" data-copy-value={item.quantity}>
 											{qty(item.quantity)}
 										</td>
 									</tr>

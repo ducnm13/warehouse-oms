@@ -21,6 +21,12 @@ import { HttpError } from "../../common/http-error";
 import { costingRepository } from "../costing/costing.repository";
 import { buildAssemblyCostReport } from "../costing/assembly-cost-report";
 import { buildProductionCostReport } from "../costing/production-cost-report";
+import {
+	cleanupMonthlyReports,
+	listMonthlyReports,
+	readMonthlyReport,
+	saveMonthlyReport,
+} from "./monthly-summary.builder";
 import { reportingRepository } from "./reporting.repository";
 
 const range = (from: string, to: string) => ({
@@ -39,14 +45,18 @@ const splitCodes = (value: unknown) =>
 
 export const reportingService = {
 	async inventorySummary(query: InventorySummaryReportQuery) {
-		const rows = (
-			await reportingRepository.inventorySummary({
+		const [summaryRows, valueRows] = await Promise.all([
+			reportingRepository.inventorySummary({
 				...range(query.from, query.to),
 				warehouseId: query.warehouseId,
 				category: query.category,
 				search: query.search,
-			})
-		).map(row => {
+			}),
+			reportingRepository.inventoryValueByCategory({
+				warehouseId: query.warehouseId,
+			}),
+		]);
+		const rows = summaryRows.map(row => {
 			const openingQuantity = n(row.openingQuantity),
 				inboundQuantity = n(row.inboundQuantity),
 				outboundQuantity = n(row.outboundQuantity),
@@ -105,9 +115,21 @@ export const reportingService = {
 				projectionDifference: 0,
 			},
 		);
+		const valueByCategory = {
+			PRODUCT: 0,
+			MATERIAL: 0,
+			PACKAGING: 0,
+		};
+		for (const item of valueRows) {
+			const key = String(item.category || "").toUpperCase();
+			if (key in valueByCategory) {
+				valueByCategory[key as keyof typeof valueByCategory] = round(n(item.value));
+			}
+		}
 		return {
 			rows,
 			summary,
+			valueByCategory,
 			valueCoverageComplete: rows.every(row => row.valueCoverageComplete),
 		};
 	},
@@ -976,5 +998,32 @@ export const reportingService = {
 				).length,
 			},
 		};
+	},
+	async monthlySummaryExport(month: string) {
+		const value = String(month || "").trim();
+		if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) {
+			throw new HttpError(400, "INVALID_MONTH", "Tháng không hợp lệ. Định dạng đúng là YYYY-MM.");
+		}
+		return saveMonthlyReport(value);
+	},
+	async monthlySummaryFiles() {
+		return listMonthlyReports();
+	},
+	async monthlySummaryCleanup() {
+		return cleanupMonthlyReports();
+	},
+	async monthlySummaryFile(name: string) {
+		try {
+			return await readMonthlyReport(name);
+		} catch {
+			throw new HttpError(404, "REPORT_NOT_FOUND", "Không tìm thấy file báo cáo");
+		}
+	},
+	async generateMonthlySummaryFile(month: string) {
+		const value = String(month || "").trim();
+		if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) {
+			throw new HttpError(400, "INVALID_MONTH", "Tháng không hợp lệ. Định dạng đúng là YYYY-MM.");
+		}
+		return saveMonthlyReport(value);
 	},
 };

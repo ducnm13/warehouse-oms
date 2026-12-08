@@ -13,6 +13,49 @@ export const qty = (value: unknown) => formatNumber(Number(value || 0));
 export const percent = (value: unknown) =>
 	`${formatNumber(Number(value || 0))}%`;
 
+export type CopyColumn<T> = {
+	header: string;
+	value: (row: T, index: number) => string | number | null | undefined;
+};
+
+const cellText = (value: string | number | null | undefined) =>
+	(typeof value === "number" ? String(value) : String(value ?? ""))
+		.replace(/\t/g, " ")
+		.replace(/\r?\n/g, " ");
+
+/** Dựng dữ liệu TSV để dán vào Excel, giữ số lượng ở dạng số thô (2650 thay vì 2.650). */
+export function rowsToTsv<T>(columns: CopyColumn<T>[], rows: T[]) {
+	const header = columns.map(column => column.header).join("\t");
+	const body = rows.map((row, index) =>
+		columns.map(column => cellText(column.value(row, index))).join("\t"),
+	);
+	return [header, ...body].join("\n");
+}
+
+export async function copyRowsToClipboard<T>(
+	columns: CopyColumn<T>[],
+	rows: T[],
+) {
+	if (!rows.length) {
+		toast.error("Không có dữ liệu để sao chép");
+		return;
+	}
+	const text = rowsToTsv(columns, rows);
+	try {
+		await navigator.clipboard.writeText(text);
+	} catch {
+		const textarea = document.createElement("textarea");
+		textarea.value = text;
+		textarea.style.position = "fixed";
+		textarea.style.opacity = "0";
+		document.body.appendChild(textarea);
+		textarea.select();
+		document.execCommand("copy");
+		document.body.removeChild(textarea);
+	}
+	toast.success("Đã sao chép — dán vào Excel sẽ giữ đúng số lượng");
+}
+
 export type ExportColumn<T> = {
 	header: string;
 	value: (row: T) => string | number;

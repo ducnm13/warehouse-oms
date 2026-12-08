@@ -94,6 +94,24 @@ Trên giao diện, các thao tác này nằm trong **DevTools → Kiểm kê kho
 
 Các script khác được nhóm theo mục đích: **Tồn kho & công nợ**, **Sản xuất**, **Dọn dẹp dữ liệu** và **Hệ thống**.
 
+## Dọn dòng tồn kho 0 sai kho
+
+Khi một mã hàng hiện trong báo cáo tồn kho của kho không phải kho mặc định (ví dụ nguyên vật liệu `FP006` — Hương R1006 nằm trong Kho thành phẩm với tồn 0), dùng script dọn dòng tồn 0:
+
+```bash
+# Chạy thử theo mã hàng
+npx tsx scripts/cleanup-warehouse-balances.ts --sku=FP006
+
+# Chạy thử theo kho (ID hoặc tên) + nhóm hàng
+npx tsx scripts/cleanup-warehouse-balances.ts --warehouse=1 --category=MATERIAL
+# --warehouse cũng nhận tên kho: --warehouse="Kho thành phẩm"
+
+# Áp dụng thật (tự sao lưu vào backups/)
+npx tsx scripts/cleanup-warehouse-balances.ts --sku=FP006 --warehouse=1 --apply --yes
+```
+
+Script chỉ xóa khi đồng thời: tồn hiện tại bằng 0, không có bút toán sổ kho, không có tồn đầu kỳ, và kho đó không phải kho mặc định của sản phẩm/quy cách. Trên DevTools, dùng nhóm **Tồn kho & công nợ** → `Dọn dòng tồn 0 sai kho (xem trước)` rồi `(áp dụng)`.
+
 ## Verification ngày 29/08/2026
 
 Đã đạt:

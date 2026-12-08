@@ -32,7 +32,7 @@ function buildWhereClause(alias: string): { clause: string; params: string[] } {
 
 	if (month) {
 		filters.push(
-			`DATE_FORMAT(COALESCE(${alias}.completedAt, ${alias}.createdAt), '%Y-%m') = ?`,
+			`LEFT(COALESCE(CAST(${alias}.completedAt AS CHAR), ${alias}.createdAt), 7) = ?`,
 		);
 		params.push(month);
 	}

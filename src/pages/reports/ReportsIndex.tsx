@@ -30,6 +30,17 @@ const GROUPS: Array<{
 	}>;
 }> = [
 	{
+		label: "Tổng hợp tháng",
+		items: [
+			{
+				title: "Báo cáo tổng hợp tháng",
+				description: "Xuất Excel 14 sheet: bảng giá, XNT kho, xuất mẫu và các sheet theo tên khách hàng",
+				path: "/reports/monthly-summary",
+				icon: FileSpreadsheet,
+			},
+		],
+	},
+	{
 		label: "Tài chính",
 		items: [
 			{

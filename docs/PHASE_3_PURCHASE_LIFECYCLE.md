@@ -14,6 +14,28 @@
 - Query công nợ nhà cung cấp và Dashboard chỉ tính chứng từ mua `POSTED`.
 - Sửa cảnh báo tồn kho MariaDB: dùng derived table và lọc `stock <= minStock`, không tham chiếu cột ngoài aggregate trong `HAVING`.
 
+## Sửa VAT phiếu mua hàng
+
+- Form phiếu mua mặc định VAT **0%** cho dòng mới.
+- Script `scripts/fix-purchase-vat.ts` đổi các dòng VAT 8% về 0% theo tháng:
+
+```bash
+# Xem trước
+npx tsx scripts/fix-purchase-vat.ts --month=2026-11
+
+# Áp dụng
+npx tsx scripts/fix-purchase-vat.ts --month=2026-11 --apply --yes
+```
+
+Script cập nhật đồng thời:
+- `purchase_document_details.taxRate`, `taxAmount`
+- `purchase_documents.taxAmount`, `totalAmount`, `paidAmount`, `paymentStatus`
+- Bút toán công nợ `CHARGE` / `PAYMENT`
+- Phiếu chi, allocation và thanh toán nhà cung cấp liên quan
+- Ghi audit log và sao lưu JSON vào `backups/`
+
+Trên DevTools có nhóm **Mua hàng** với hai mục xem trước/áp dụng, xác nhận bằng `SUA VAT PHIEU MUA`.
+
 ## Migration
 
 - `003_purchase_lifecycle`: trạng thái/version, inventory ledger, payable ledger, vouchers và links.

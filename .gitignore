@@ -6,6 +6,7 @@ coverage/
 *.log
 logs/
 backups/
+generated-reports/
 .env*
 !.env.example
 

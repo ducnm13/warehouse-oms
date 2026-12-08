@@ -23,6 +23,44 @@ DRAFT → IN_PROGRESS → COMPLETED
 - Tổng allocation percent phải bằng 100%, hoặc tất cả bằng 0 để phân bổ theo tỷ trọng sản lượng thực tế.
 - Giá trị NVL thực tế được phân bổ hết cho outputs và snapshot vào `unitCost/totalValue`.
 
+## Đồng bộ giá trị NVL và giá thành
+
+Khi báo cáo giá thành tháng hiển thị 0 dù đã có lệnh sản xuất hoàn thành:
+
+1. Kiểm tra `production_order_materials_v1` của lệnh: nếu `actualQuantity/totalValue = 0` thì snapshot chưa có giá trị xuất thực tế.
+2. Chạy đồng bộ từ phiếu xuất NVL:
+
+```bash
+npx tsx scripts/sync-production-materials.ts --month=2026-11
+```
+
+Script khớp phiếu xuất theo `productionOrderId`, `batchNumber` hoặc nội dung `note/reason` chứa mã lệnh, sau đó cập nhật `actualQuantity`, `unitCost`, `totalValue`.
+
+Báo cáo tổng quan sản xuất cũng đã hỗ trợ khớp phiếu xuất theo `note/reason` để lấy `issueValue` dự phòng.
+
+Lưu ý:
+- Nếu phiếu xuất NVL có `unitCost = 0` và vật tư không có giá nhập/tồn đầu kỳ, báo cáo vẫn 0 — cần bổ sung giá vốn cho vật tư đó.
+- Chi phí phân bổ (điện, lương, khấu hao...) chỉ có khi nhập chứng từ chi phí và chốt bảng tính giá thành kỳ tháng.
+
+### Vá nhanh phiếu xuất NVL có giá vốn 0
+
+Khi chỉ cần sửa các phiếu xuất NVL sản xuất đang có đơn giá 0 (ví dụ PX00008 của LSX00453):
+
+```bash
+# Xem trước
+npx tsx scripts/fix-zero-cost-material-exports.ts --month=2026-11
+
+# Áp dụng
+npx tsx scripts/fix-zero-cost-material-exports.ts --month=2026-11 --apply --yes
+```
+
+Script lấy giá theo thứ tự: `product_prices.COST` → đơn giá nhập gần nhất trong sổ kho → giá mua gần nhất → tồn đầu kỳ. Sau đó cập nhật:
+- `inventorytransactiondetails.unitCost/totalValue`
+- `inventory_ledger.unitCost/totalValue`
+- `production_order_materials_v1` của lệnh sản xuất liên quan
+
+Có backup JSON và audit log. DevTools có nhóm **Sản xuất** với hai mục xem trước/áp dụng, xác nhận `VA GIA VON NVL`.
+
 ## Inventory posting
 
 Complete tạo:

@@ -83,3 +83,39 @@ export async function legacyApi<T>(url: string): Promise<T> {
   if (!response.ok) throw new Error(body.error || "Không tải được dữ liệu danh mục");
   return body;
 }
+
+export async function downloadV1(url: string, fallbackName: string) {
+  const token = localStorage.getItem("token");
+  const request = (accessToken: string | null) =>
+    fetch(url, {
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    });
+  let response = await request(token);
+  if (response.status === 401) {
+    const nextToken = await refreshAccessToken();
+    if (nextToken) response = await request(nextToken);
+  }
+  if (response.status === 401) {
+    clearAuthAndRedirect();
+    throw new Error("Phiên đăng nhập hết hạn");
+  }
+  if (!response.ok) {
+    let message = "Không tải được file";
+    try {
+      const body = await response.json();
+      message = body.message || message;
+    } catch {
+      // Bỏ qua nếu response không phải JSON.
+    }
+    throw new Error(message);
+  }
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = fallbackName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(objectUrl);
+}

@@ -54,6 +54,15 @@ export default function InventorySummaryReport() {
 	const data = query.data?.data;
 	const rows = data?.rows || [];
 	const summary = data?.summary;
+	const categoryValues = data?.valueByCategory || {
+		PRODUCT: 0,
+		MATERIAL: 0,
+		PACKAGING: 0,
+	};
+	const totalInventoryValue =
+		categoryValues.PRODUCT +
+		categoryValues.MATERIAL +
+		categoryValues.PACKAGING;
 	const exportExcel = useReportExport();
 	const onExport = () =>
 		exportExcel(
@@ -187,6 +196,38 @@ export default function InventorySummaryReport() {
 				/>
 			</StatGrid> */}
 
+			{showMoney ? (
+				<StatGrid>
+					<StatCard
+						label="Tổng giá trị tồn kho"
+						value={money(totalInventoryValue)}
+						tone="info"
+						hint="Theo tồn hiện tại và đơn giá nhập gần nhất"
+					/>
+					<StatCard
+						label="Thành phẩm"
+						value={money(categoryValues.PRODUCT)}
+					/>
+					<StatCard
+						label="Nguyên vật liệu"
+						value={money(categoryValues.MATERIAL)}
+						tone="positive"
+					/>
+					<StatCard
+						label="Bao bì"
+						value={money(categoryValues.PACKAGING)}
+						tone="warning"
+					/>
+				</StatGrid>
+			) : null}
+
+			{showMoney ? (
+				<p className="text-xs text-slate-500">
+					Giá trị tồn kho = tồn hiện tại × đơn giá nhập gần nhất; mặt hàng
+					chưa có đơn giá nhập sẽ tạm tính 0.
+				</p>
+			) : null}
+
 			{data && showMoney && !data.valueCoverageComplete ? (
 				<p className="rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] text-amber-700">
 					Một số mặt hàng chưa có tồn đầu kỳ (baseline) nên giá trị tồn có thể
@@ -205,13 +246,10 @@ export default function InventorySummaryReport() {
 								<th className="text-right">Nhập</th>
 								<th className="text-right">Xuất</th>
 								<th className="text-right">Tồn cuối</th>
-								{/* {showMoney ? (
-									<th className="text-right">Giá trị tồn cuối</th>
-								) : null} */}
 							</tr>
 						</thead>
 						<TableState
-							colSpan={showMoney ? 7 : 6}
+							colSpan={6}
 							loading={query.isLoading}
 							error={query.isError ? (query.error as Error).message : null}
 							empty={!rows.length}
@@ -250,9 +288,6 @@ export default function InventorySummaryReport() {
 									<td className="text-right font-bold">
 										{qty(row.closingQuantity)} {row.unit || ""}
 									</td>
-									{/* {showMoney ? (
-										<td className="text-right">{money(row.closingValue)}</td>
-									) : null} */}
 								</tr>
 							))}
 						</TableState>

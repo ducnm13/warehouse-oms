@@ -162,6 +162,7 @@ interface ScriptRunResult {
 const SCRIPT_GROUP_ORDER = [
 	"Kiểm kê kho",
 	"Tồn kho & công nợ",
+	"Mua hàng",
 	"Sản xuất",
 	"Dọn dẹp dữ liệu",
 	"Hệ thống",

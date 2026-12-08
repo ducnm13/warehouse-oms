@@ -27,6 +27,9 @@
 		"db:recalculate": "tsx scripts/recalculate-app-data.ts",
 		"db:reconcile": "tsx scripts/reconcile-ledgers.ts",
 		"db:restore-stocktake": "tsx scripts/restore-stocktake.ts",
+		"db:cleanup-warehouse-balances": "tsx scripts/cleanup-warehouse-balances.ts",
+		"db:fix-purchase-vat": "tsx scripts/fix-purchase-vat.ts",
+		"db:fix-zero-material-cost": "tsx scripts/fix-zero-cost-material-exports.ts",
 		"kiotviet:doctor": "node scripts/kiotviet-doctor.mjs",
 		"kiotviet:refresh-details": "tsx scripts/kiotviet-refresh-details.ts"
 	},
