@@ -10,15 +10,15 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variants: Record<Variant, string> = {
-  primary: "bg-[#422afb] border-[#422afb] text-white hover:bg-[#3311db] hover:border-[#3311db] shadow-[0_8px_20px_rgba(66,42,251,0.25)]",
-  outline: "bg-white border-[#e0e5f2] text-[#2b3674] hover:bg-[#f4f7fe] hover:border-[#d0dcfb] shadow-[0_4px_12px_rgba(112,144,176,0.08)]",
-  ghost: "bg-transparent border-transparent text-[#a3aed0] hover:bg-[#eef2fb] hover:text-[#2b3674] shadow-none",
-  danger: "bg-white border-[#fecdca] text-[#d92d20] hover:bg-[#fef3f2] shadow-[0_4px_12px_rgba(112,144,176,0.08)]",
+  primary: "bg-[#3b82f6] border-[#3b82f6] text-white hover:bg-[#2563eb] hover:border-[#2563eb] shadow-[0_2px_6px_rgba(59,130,246,0.22)]",
+  outline: "bg-white border-[#e0e5f2] text-[#2b3674] hover:bg-[#f9fafb] hover:border-[#d0d5dd] shadow-none",
+  ghost: "bg-transparent border-transparent text-[#707eae] hover:bg-[#f2f4f7] hover:text-[#1b2559] shadow-none",
+  danger: "bg-white border-[#fecdca] text-[#d92d20] hover:bg-[#fef3f2] shadow-none",
 };
 
 const sizes: Record<Size, string> = {
-  sm: "min-h-[32px] px-3 text-[12px] rounded-xl",
-  md: "min-h-[38px] px-4 text-[13px] rounded-2xl",
+  sm: "min-h-[34px] px-3 text-[12.5px] rounded-lg",
+  md: "min-h-[40px] px-4 text-[13.5px] rounded-lg",
 };
 
 export default function Button({ variant = "outline", size = "md", className, type = "button", ...props }: ButtonProps) {

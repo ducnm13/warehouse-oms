@@ -10,6 +10,9 @@ import {
 	YAxis,
 } from "recharts";
 import { ShoppingCart, TrendingUp } from "lucide-react";
+import MonthPicker from "../../components/MonthPicker";
+import TablePagination from "../../components/TablePagination";
+import { useClientPagination } from "../../hooks/useClientPagination";
 import { apiV1 } from "../../lib/apiV1";
 import { formatNumber } from "../../lib/utils";
 import {
@@ -61,6 +64,7 @@ export default function OnlineReport() {
 		queryFn: () => apiV1<Array<{ month: string; orders: number; revenue: number }>>("/api/v1/online/reports/monthly?months=12"),
 	});
 	const rows = top.data?.data || [];
+	const pagination = useClientPagination(rows);
 	const exportExcel = useReportExport();
 	const onExport = () =>
 		exportExcel(`Bao_cao_online_${month}.xlsx`, "Online", [
@@ -80,7 +84,7 @@ export default function OnlineReport() {
 			<FilterBar>
 				<label>
 					Tháng xem sản phẩm
-					<input type="month" value={month} onChange={e => setMonth(e.target.value)} />
+					<MonthPicker value={month} onChange={setMonth} />
 				</label>
 			</FilterBar>
 
@@ -101,7 +105,7 @@ export default function OnlineReport() {
 									<XAxis dataKey="label" tickLine={false} axisLine={{ stroke: "#e9edf7" }} tick={{ fontSize: 12, fill: "#a3aed0" }} />
 									<YAxis tickLine={false} axisLine={false} width={56} tick={{ fontSize: 12, fill: "#a3aed0" }} tickFormatter={v => `${Math.round(v / 1000000)}tr`} />
 									<Tooltip cursor={{ fill: "rgba(70,95,255,0.08)" }} contentStyle={{ borderRadius: 12, border: "1px solid #e9edf7", fontSize: 12 }} formatter={(v: any) => [`${formatNumber(Number(v))} ₫`, "Doanh thu"]} />
-									<Bar dataKey="revenue" name="Doanh thu" fill="#422afb" radius={[6, 6, 0, 0]} maxBarSize={28} />
+									<Bar dataKey="revenue" name="Doanh thu" fill="#3b82f6" radius={[6, 6, 0, 0]} maxBarSize={28} />
 								</BarChart>
 							</ResponsiveContainer>
 						) : (
@@ -125,9 +129,9 @@ export default function OnlineReport() {
 							</tr>
 						</thead>
 						<TableState colSpan={4} loading={top.isLoading} error={top.isError ? (top.error as Error).message : null} empty={!rows.length}>
-							{rows.map((row, index) => (
+							{pagination.pagedRows.map((row, index) => (
 								<tr key={`${row.productName}-${index}`}>
-									<td><b>{index + 1}.</b> {row.productName}</td>
+									<td><b>{(pagination.page - 1) * pagination.pageSize + index + 1}.</b> {row.productName}</td>
 									<td className="text-right">{qty(row.quantity)} {row.unit || ""}</td>
 									<td className="text-right">{qty(row.orders)}</td>
 									<td className="text-right font-semibold">{money(row.revenue)}</td>
@@ -136,6 +140,7 @@ export default function OnlineReport() {
 						</TableState>
 					</table>
 				</div>
+				<TablePagination total={rows.length} page={pagination.page} pageSize={pagination.pageSize} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} itemLabel="dòng" />
 			</ReportCard>
 		</ReportShell>
 	);

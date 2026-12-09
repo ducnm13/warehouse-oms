@@ -38,6 +38,11 @@ const PATH_MODULES: Record<string, ModuleKey> = {
 	"/reports": "reports",
 	"/chat": "chat",
 	"/dev-tools": "devTools",
+	"/dev-tools/overview": "devTools",
+	"/dev-tools/database": "devTools",
+	"/dev-tools/scripts": "devTools",
+	"/dev-tools/stocktake": "devTools",
+	"/dev-tools/maintenance": "devTools",
 };
 
 const STEPS: TourStep[] = [
@@ -45,7 +50,7 @@ const STEPS: TourStep[] = [
 		target: '[data-tour="header"]',
 		title: "Chào mừng đến với ERP Challenge",
 		description:
-			"Đây là khu vực điều hướng chung: tour hướng dẫn, trang wiki trợ giúp, nhật ký hoạt động và tài khoản cá nhân của bạn. Tour ngắn này sẽ giúp bạn làm quen các phân hệ chính.",
+			"Đây là khu vực điều hướng chung: biểu tượng thông báo, tin nhắn, cài đặt/trợ giúp và tài khoản cá nhân của bạn. Tour ngắn này sẽ giúp bạn làm quen các phân hệ chính.",
 		placement: "bottom",
 	},
 	{
@@ -433,12 +438,12 @@ const STEPS: TourStep[] = [
 		path: "/chat",
 	},
 	{
-		target: '[data-tour="/dev-tools"]',
+		target: '[data-tour="/dev-tools/overview"]',
 		title: "Dev Tools",
 		description:
 			"Dành cho quản trị viên: xem thông tin máy chủ, truy vấn CSDL, sửa/xóa dòng dữ liệu và chạy script vận hành.",
 		placement: "right",
-		path: "/dev-tools",
+		path: "/dev-tools/overview",
 	},
 	{
 		target: ".erp-page-header",
@@ -446,7 +451,7 @@ const STEPS: TourStep[] = [
 		description:
 			"Chỉ tài khoản quản trị mới thấy phân hệ này. Các thao tác ở đây ảnh hưởng trực tiếp đến dữ liệu nên cần thận trọng.",
 		placement: "bottom",
-		path: "/dev-tools",
+		path: "/dev-tools/overview",
 	},
 	{
 		target: ".erp-table",
@@ -454,7 +459,7 @@ const STEPS: TourStep[] = [
 		description:
 			"Chọn bảng dữ liệu, xem từng dòng và dùng nút sửa/xóa. Dòng không có khóa chính sẽ không thể xóa để bảo vệ dữ liệu.",
 		placement: "top",
-		path: "/dev-tools",
+		path: "/dev-tools/database",
 	},
 	{
 		target: '[data-tour="notifications"]',
@@ -654,7 +659,7 @@ const GuidedTour = ({ user }: { user: User | null }) => {
 			aria-label={step.title}
 		>
 			<div className="flex items-start justify-between gap-3">
-				<div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-[#422afb]">
+				<div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-[#3b82f6]">
 					<Compass size={14} /> Hướng dẫn · {progress}
 				</div>
 				<button
@@ -677,7 +682,7 @@ const GuidedTour = ({ user }: { user: User | null }) => {
 					{steps.map((_, dot) => (
 						<span
 							key={dot}
-							className={`h-1.5 rounded-full transition-all ${dot === index ? "w-5 bg-[#422afb]" : "w-1.5 bg-[#d8e0f0]"}`}
+							className={`h-1.5 rounded-full transition-all ${dot === index ? "w-5 bg-[#3b82f6]" : "w-1.5 bg-[#d8e0f0]"}`}
 						/>
 					))}
 				</div>
@@ -702,7 +707,7 @@ const GuidedTour = ({ user }: { user: User | null }) => {
 					<button
 						type="button"
 						onClick={next}
-						className="inline-flex items-center gap-1 rounded-xl bg-[#422afb] px-3.5 py-2 text-[12px] font-semibold text-white shadow-[0_8px_20px_rgba(66,42,251,0.3)] transition-colors hover:bg-[#3311db]"
+						className="inline-flex items-center gap-1 rounded-xl bg-[#3b82f6] px-3.5 py-2 text-[12px] font-semibold text-white shadow-[0_8px_20px_rgba(59,130,246,0.3)] transition-colors hover:bg-[#2563eb]"
 					>
 						{isLast ? "Bắt đầu" : "Tiếp"}
 						{isLast ? (

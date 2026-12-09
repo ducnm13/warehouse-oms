@@ -1,3 +1,4 @@
+import Combobox from "../components/Combobox";
 import React, { useState, useEffect, useRef } from "react";
 import {
   Plus,
@@ -32,6 +33,8 @@ import {
   buildCompanyPrintProfile,
   type CompanyPrintProfile,
 } from "../lib/printTemplate";
+import TablePagination from "../components/TablePagination";
+import { useClientPagination } from "../hooks/useClientPagination";
 
 // Hàm chuẩn hóa Date sang chuỗi YYYY-MM để lọc dữ liệu tháng
 const formatToYYYYMM = (date: Date | null) => {
@@ -205,6 +208,7 @@ const CustomDateInput = React.forwardRef(
 
 const MaterialTransactions = () => {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const pagination = useClientPagination(transactions);
   const [products, setProducts] = useState<Product[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -523,7 +527,7 @@ const MaterialTransactions = () => {
       <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
         <div className="flex items-center gap-4">
           {/* Lọc theo loại phiếu */}
-          <select
+          <Combobox
             value={filterType}
             onChange={(e) => setFilterType(e.target.value as any)}
             className="bg-gray-50 border border-gray-200 text-gray-700 text-xs font-black uppercase py-2.5 px-4 rounded-lg outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all cursor-pointer"
@@ -531,7 +535,7 @@ const MaterialTransactions = () => {
             <option value="ALL">Tất cả phiếu</option>
             <option value="IMPORT">Chỉ Phiếu Nhập</option>
             <option value="EXPORT">Chỉ Phiếu Xuất</option>
-          </select>
+          </Combobox>
 
           <DatePicker
             selected={
@@ -590,7 +594,7 @@ const MaterialTransactions = () => {
                     </td>
                   </tr>
                 ) : (
-                  transactions.map((tx) => (
+                  pagination.pagedRows.map((tx) => (
                     <tr
                       key={tx.id}
                       className="border-b hover:bg-gray-50 transition-colors"
@@ -674,6 +678,14 @@ const MaterialTransactions = () => {
               </tbody>
             </table>
           </div>
+          <TablePagination
+            total={transactions.length}
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            onPageChange={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel="phiếu"
+          />
         </div>
 
         {/* Phần Modal (New Transaction, Detail View, Print Preview) GIỮ NGUYÊN NHƯ HIỆN TẠI... */}
@@ -706,7 +718,7 @@ const MaterialTransactions = () => {
                         <label className="mb-2 block text-xs font-bold text-gray-500 uppercase">
                           Loại phiếu
                         </label>
-                        <select
+                        <Combobox
                           value={type}
                           onChange={(e) => {
                             const newType = e.target.value as any;
@@ -719,7 +731,7 @@ const MaterialTransactions = () => {
                         >
                           <option value="IMPORT">Nhập bao bì</option>
                           <option value="EXPORT">Xuất bao bì</option>
-                        </select>
+                        </Combobox>
                       </div>
                       <div>
                         <div className="grid grid-cols-2 gap-4">
@@ -798,7 +810,7 @@ const MaterialTransactions = () => {
                           <label className="mb-2 block text-xs font-bold text-gray-500 uppercase tracking-widest">
                             Người lập phiếu
                           </label>
-                          <select
+                          <Combobox
                             value={createdBySelected || currentUser.id}
                             onChange={(e) =>
                               setCreatedBySelected(parseInt(e.target.value))
@@ -813,7 +825,7 @@ const MaterialTransactions = () => {
                                 {u.fullName} ({u.role})
                               </option>
                             ))}
-                          </select>
+                          </Combobox>
                         </div>
                       ) : (
                         <div>
@@ -867,7 +879,7 @@ const MaterialTransactions = () => {
                       <button
                         type="button"
                         onClick={handleAddDetail}
-                        className="text-xs bg-[#e9e3ff] text-[#422afb] px-3 py-1.5 rounded-[10px] font-bold hover:bg-[#422afb] hover:text-white transition-all"
+                        className="text-xs bg-[#eff6ff] text-[#3b82f6] px-3 py-1.5 rounded-[10px] font-bold hover:bg-[#3b82f6] hover:text-white transition-all"
                       >
                         + THÊM DÒNG
                       </button>

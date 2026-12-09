@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import {
 	Calendar,
-	ChevronDown,
+	Check,
 	Eye,
 	EyeOff,
 	Search,
@@ -10,7 +10,7 @@ import {
 import { cn } from "../../lib/utils";
 
 export const inputClass =
-	"h-10 w-full rounded-[14px] border border-[#e0e5f2] bg-white px-3.5 text-[13.5px] text-[#2b3674] outline-none transition placeholder:text-[#a3aed0] hover:border-[#a3aed0] focus:border-[#422afb] disabled:cursor-not-allowed disabled:bg-[#f4f7fe] disabled:text-[#a3aed0]";
+	"h-10 w-full rounded-[8px] border border-[#e0e5f2] bg-white px-3.5 text-[13.5px] text-[#2b3674] outline-none transition placeholder:text-[#a3aed0] hover:border-[#d0d5dd] focus:border-[#3b82f6] disabled:cursor-not-allowed disabled:bg-[#f4f7fe] disabled:text-[#a3aed0]";
 
 export const inputErrorClass = "border-[#f04438] focus:border-[#f04438]";
 export const inputSuccessClass = "border-[#12b76a] focus:border-[#12b76a]";
@@ -76,22 +76,12 @@ export function Select({
 	...props
 }: React.SelectHTMLAttributes<HTMLSelectElement>) {
 	return (
-		<div className="relative">
-			<select
-				className={cn(
-					inputClass,
-					"cursor-pointer appearance-none pr-10",
-					className,
-				)}
-				{...props}
-			>
-				{children}
-			</select>
-			<ChevronDown
-				size={16}
-				className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[#a3aed0]"
-			/>
-		</div>
+		<select
+			className={cn(inputClass, "cursor-pointer pr-10", className)}
+			{...props}
+		>
+			{children}
+		</select>
 	);
 }
 
@@ -135,23 +125,23 @@ export function InputGroup({
 	return (
 		<div
 			className={cn(
-				"flex overflow-hidden rounded-[14px] border border-[#e0e5f2] bg-white transition focus-within:border-[#422afb]",
+				"flex items-center overflow-hidden rounded-[10px] border border-[#e0e5f2] bg-white transition hover:border-[#d0d5dd] focus-within:border-[#3b82f6]",
 				className,
 			)}
 		>
 			{prefix && (
-				<span className="flex items-center gap-1 border-r border-[#e9edf7] bg-[#f4f7fe] px-3 text-sm font-medium text-[#a3aed0]">
+				<span className="flex shrink-0 items-center pl-3.5 pr-1 text-[13.5px] font-medium text-[#707eae]">
 					{prefix}
 				</span>
 			)}
 			<input
-				className="h-10 w-full bg-transparent px-3.5 text-[13.5px] text-[#2b3674] outline-none placeholder:text-[#a3aed0]"
+				className="h-10 w-full bg-transparent px-3 text-[13.5px] text-[#2b3674] outline-none placeholder:text-[#a3aed0]"
 				{...props}
 			>
 				{children}
 			</input>
 			{suffix && (
-				<span className="flex items-center gap-1 border-l border-[#e9edf7] bg-[#f4f7fe] px-3 text-sm font-medium text-[#a3aed0]">
+				<span className="flex shrink-0 items-center pl-1 pr-3.5 text-[13.5px] font-medium text-[#707eae]">
 					{suffix}
 				</span>
 			)}
@@ -222,11 +212,11 @@ export function FileInput({
 	return (
 		<label
 			className={cn(
-				"flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#e0e5f2] bg-[#fcfcfd] px-6 py-8 text-center transition hover:border-[#422afb] hover:bg-[#e9e3ff]/40",
+				"flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#e0e5f2] bg-[#fcfcfd] px-6 py-8 text-center transition hover:border-[#3b82f6] hover:bg-[#eff6ff]/40",
 				className,
 			)}
 		>
-			<span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#e9e3ff] text-[#422afb]">
+			<span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#eff6ff] text-[#3b82f6]">
 				<UploadCloud size={20} />
 			</span>
 			<span className="text-sm font-medium text-[#2b3674]">{hint}</span>
@@ -246,7 +236,7 @@ export function Checkbox({
 			<input
 				type="checkbox"
 				className={cn(
-					"h-[18px] w-[18px] cursor-pointer appearance-none rounded-[5px] border border-[#e0e5f2] bg-white transition checked:border-[#422afb] checked:bg-[#422afb] checked:bg-[url('data:image/svg+xml;utf8,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 20 20%27 fill=%27none%27><path d=%27M13.5 6.5 8.75 11.25 6.5 9%27 stroke=%27white%27 stroke-width=%272%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/></svg>')] checked:bg-center checked:bg-no-repeat disabled:cursor-not-allowed disabled:bg-[#eef2fb]",
+					"h-[18px] w-[18px] cursor-pointer appearance-none rounded-[5px] border border-[#e0e5f2] bg-white transition checked:border-[#3b82f6] checked:bg-[#3b82f6] checked:bg-[url('data:image/svg+xml;utf8,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 20 20%27 fill=%27none%27><path d=%27M13.5 6.5 8.75 11.25 6.5 9%27 stroke=%27white%27 stroke-width=%272%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/></svg>')] checked:bg-center checked:bg-no-repeat disabled:cursor-not-allowed disabled:bg-[#eef2fb]",
 					className,
 				)}
 				{...props}
@@ -266,7 +256,7 @@ export function Radio({
 			<input
 				type="radio"
 				className={cn(
-					"h-[18px] w-[18px] cursor-pointer appearance-none rounded-full border border-[#e0e5f2] bg-white transition checked:border-[5px] checked:border-[#422afb] disabled:cursor-not-allowed disabled:bg-[#eef2fb]",
+					"h-[18px] w-[18px] cursor-pointer appearance-none rounded-full border border-[#e0e5f2] bg-white transition checked:border-[5px] checked:border-[#3b82f6] disabled:cursor-not-allowed disabled:bg-[#eef2fb]",
 					className,
 				)}
 				{...props}
@@ -293,16 +283,22 @@ export function Toggle({
 				aria-checked={checked}
 				onClick={() => onChange(!checked)}
 				className={cn(
-					"relative h-6 w-11 rounded-full transition-colors",
-					checked ? "bg-[#422afb]" : "bg-[#e9edf7]",
+					"relative h-7 w-12 rounded-full border-2 transition-colors",
+					checked
+						? "border-[#3b82f6] bg-[#3b82f6]"
+						: "border-[#eef2fb] bg-[#f2f4f7]",
 				)}
 			>
 				<span
 					className={cn(
-						"absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all",
-						checked ? "left-[22px]" : "left-0.5",
+						"absolute top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-white shadow-sm transition-all",
+						checked ? "left-[24px]" : "left-0.5",
 					)}
-				/>
+				>
+					{checked && (
+						<Check size={12} strokeWidth={3} className="text-[#3b82f6]" />
+					)}
+				</span>
 			</button>
 			{label}
 		</label>

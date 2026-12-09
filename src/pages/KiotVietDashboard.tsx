@@ -1,3 +1,5 @@
+import Combobox from "../components/Combobox";
+import { DateInput } from "../components/DateRangeCalendar";
 import React, { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -171,7 +173,7 @@ const STATUS_META: Record<number, { label: string; className: string }> = {
 	5: { label: "Không giao được", className: "border-slate-200 bg-slate-100 text-slate-600" },
 };
 
-const PIE_COLORS = ["#422afb", "#05cd99", "#ffb547", "#ee5d50", "#6ad2ff", "#8f9bba", "#c084fc"];
+const PIE_COLORS = ["#3b82f6", "#05cd99", "#ffb547", "#ee5d50", "#6ad2ff", "#8f9bba", "#c084fc"];
 
 const pad = (value: number) => String(value).padStart(2, "0");
 const dateOnly = (date: Date) =>
@@ -283,8 +285,8 @@ export default function KiotVietDashboard() {
 		setToDate(range.toDate);
 	};
 
-	const onCustomDate = (setter: (value: string) => void) => (event: React.ChangeEvent<HTMLInputElement>) => {
-		setter(event.target.value);
+	const onCustomDate = (setter: (value: string) => void) => (value: string) => {
+		setter(value);
 		setPreset("custom");
 	};
 
@@ -369,22 +371,22 @@ export default function KiotVietDashboard() {
 			<FilterBar>
 				<div>
 					<span className="mb-1 block text-[12px] font-semibold text-slate-500">Chi nhánh</span>
-					<select value={branchId} onChange={event => setBranchId(event.target.value)}>
+					<Combobox value={branchId} onChange={event => setBranchId(event.target.value)}>
 						<option value="">Tất cả chi nhánh</option>
 						{(data?.branches || []).map(branch => (
 							<option key={branch.id} value={String(branch.id)}>
 								{branch.name}
 							</option>
 						))}
-					</select>
+					</Combobox>
 				</div>
 				<div>
 					<span className="mb-1 block text-[12px] font-semibold text-slate-500">Từ ngày</span>
-					<input type="date" value={fromDate} onChange={onCustomDate(setFromDate)} />
+					<DateInput value={fromDate} onChange={onCustomDate(setFromDate)} />
 				</div>
 				<div>
 					<span className="mb-1 block text-[12px] font-semibold text-slate-500">Đến ngày</span>
-					<input type="date" value={toDate} onChange={onCustomDate(setToDate)} />
+					<DateInput value={toDate} onChange={onCustomDate(setToDate)} />
 				</div>
 				<div>
 					<span className="mb-1 block text-[12px] font-semibold text-slate-500">Trạng thái đồng bộ</span>
@@ -406,7 +408,7 @@ export default function KiotVietDashboard() {
 								onClick={() => applyPreset(item.key)}
 								className={`rounded-lg border px-3 py-1.5 text-[12.5px] font-semibold transition ${
 									preset === item.key
-										? "border-[#422afb] bg-[#f2efff] text-[#422afb]"
+										? "border-[#3b82f6] bg-[#eff6ff] text-[#3b82f6]"
 										: "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
 								}`}
 							>
@@ -504,7 +506,7 @@ export default function KiotVietDashboard() {
 												"Doanh thu",
 											]}
 										/>
-										<Bar dataKey="revenue" name="Doanh thu" fill="#422afb" radius={[0, 6, 6, 0]} maxBarSize={26} />
+										<Bar dataKey="revenue" name="Doanh thu" fill="#3b82f6" radius={[0, 6, 6, 0]} maxBarSize={26} />
 									</BarChart>
 								</ResponsiveContainer>
 							) : (
@@ -619,7 +621,7 @@ export default function KiotVietDashboard() {
 									onClick={() => setSelected(invoice)}
 									title="Xem chi tiết hóa đơn"
 								>
-									<td className="font-semibold text-[#422afb]">{invoice.code}</td>
+									<td className="font-semibold text-[#3b82f6]">{invoice.code}</td>
 									<td>{formatDateTime(invoice.purchaseDate)}</td>
 									<td>{invoice.branchName || "—"}</td>
 									<td>
@@ -698,7 +700,7 @@ export default function KiotVietDashboard() {
 														<td>
 															<b>{item.productName}</b>
 															{item.isCombo ? (
-																<span className="ml-1 rounded bg-[#f2efff] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#422afb]">
+																<span className="ml-1 rounded bg-[#eff6ff] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#3b82f6]">
 																	Combo
 																</span>
 															) : null}
@@ -739,7 +741,7 @@ export default function KiotVietDashboard() {
 											key={payment.id}
 											className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[12.5px] text-slate-600"
 										>
-											<Wallet size={14} className="text-[#422afb]" />
+											<Wallet size={14} className="text-[#3b82f6]" />
 											{payment.methodName || payment.paymentMethod || "Khác"}
 											<b className="text-slate-800">{showMoney(payment.amount)}</b>
 										</span>

@@ -894,6 +894,7 @@ model users {
   password                                    String?                       @db.Text
   role                                        String?                       @db.Text
   fullName                                    String?                       @db.Text
+  gender                                      String?                       @db.VarChar(10)
   avatarUrl                                   String?                       @db.LongText
   audit_logs                                  audit_logs[]
   companyPrintSettingsUpdated                 company_print_settings[]      @relation("company_print_updater")
@@ -1844,6 +1845,35 @@ model product_cost_sheet_lines {
   @@index([sheetId], map: "cost_sheet_line_sheet_idx")
   @@index([packagingId], map: "cost_sheet_line_packaging_idx")
   @@index([costCenterId], map: "cost_sheet_line_center_idx")
+}
+
+/// Định mức bao bì chuẩn cho từng quy cách thành phẩm.
+/// Gói: film + túi; Hộp: gói × số gói/hộp + hộp + keo + thùng chia;
+/// Thùng: hộp × số hộp/thùng + thùng + keo.
+model packaging_cost_specs {
+  id                Int      @id @default(autoincrement())
+  packagingId       Int      @unique(map: "packaging_cost_spec_packaging_uq")
+  tier              String   @default("PACK") @db.VarChar(20)
+  innerPackagingId  Int?
+  innerQty          Decimal  @default(0.0000) @db.Decimal(18, 4)
+  filmPackagingId   Int?
+  filmUnitsPerRoll  Decimal  @default(0.0000) @db.Decimal(18, 4)
+  filmLossPercent   Decimal  @default(0.00) @db.Decimal(5, 2)
+  bagPackagingId    Int?
+  boxPackagingId    Int?
+  cartonPackagingId Int?
+  boxesPerCarton    Decimal  @default(0.0000) @db.Decimal(18, 4)
+  gluePackagingId   Int?
+  glueQtyPerUnit    Decimal  @default(0.0000) @db.Decimal(18, 4)
+  /// Danh sách vật tư bao bì khác: chai, nắp, nhãn thân, nhãn cổ...
+  /// Mỗi phần tử: { packagingId, role, quantity, unitsPerInput, lossPercent }
+  components        Json?
+  note              String?  @db.VarChar(500)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @default(now()) @updatedAt
+
+  @@index([innerPackagingId], map: "packaging_cost_spec_inner_idx")
+  @@index([filmPackagingId], map: "packaging_cost_spec_film_idx")
 }
 
 model kv_branches {

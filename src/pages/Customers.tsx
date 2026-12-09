@@ -1,3 +1,4 @@
+import Combobox from "../components/Combobox";
 import React, { useState, useEffect } from "react";
 import {
 	UserPlus,
@@ -10,6 +11,8 @@ import {
 } from "lucide-react";
 import toast from "../components/ui/toast";
 import { confirm } from "../components/ui/confirm";
+import TablePagination from "../components/TablePagination";
+import { useClientPagination } from "../hooks/useClientPagination";
 import { Customer } from "../types";
 import RightDrawer from "../components/RightDrawer";
 import CustomerGroups from "./CustomerGroups";
@@ -233,6 +236,7 @@ const Customers = ({
 			!filters.role || (filters.role === "SUPPLIER" ? isSupplier : !isSupplier);
 		return matchKeyword && matchGroup && matchRole;
 	});
+	const customerPagination = useClientPagination(filteredCustomers);
 	const customerFilterFields: FilterField[] = [
 		{
 			type: "select",
@@ -297,13 +301,13 @@ const Customers = ({
 					onClick={() => setActiveTab("customers")}
 					className={`relative px-4 py-2.5 text-sm font-semibold transition-colors ${
 						activeTab === "customers"
-							? "text-[#422afb]"
+							? "text-[#3b82f6]"
 							: "text-[#a3aed0] hover:text-[#2b3674]"
 					}`}
 				>
 					Quản lý khách hàng
 					{activeTab === "customers" && (
-						<span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-[#422afb]" />
+						<span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-[#3b82f6]" />
 					)}
 				</button>
 				<button
@@ -311,13 +315,13 @@ const Customers = ({
 					onClick={() => setActiveTab("groups")}
 					className={`relative px-4 py-2.5 text-sm font-semibold transition-colors ${
 						activeTab === "groups"
-							? "text-[#422afb]"
+							? "text-[#3b82f6]"
 							: "text-[#a3aed0] hover:text-[#2b3674]"
 					}`}
 				>
 					Quản lý nhóm khách hàng
 					{activeTab === "groups" && (
-						<span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-[#422afb]" />
+						<span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-[#3b82f6]" />
 					)}
 				</button>
 			</div>
@@ -396,7 +400,7 @@ const Customers = ({
 											</td>
 										</tr>
 									) : (
-										filteredCustomers.map(customer => (
+										customerPagination.pagedRows.map(customer => (
 											<tr key={customer.id}>
 												<td>
 													<div className="flex items-center gap-3">
@@ -466,6 +470,14 @@ const Customers = ({
 								</tbody>
 							</table>
 						</div>
+						<TablePagination
+							total={filteredCustomers.length}
+							page={customerPagination.page}
+							pageSize={customerPagination.pageSize}
+							onPageChange={customerPagination.setPage}
+							onPageSizeChange={customerPagination.setPageSize}
+							itemLabel="khách hàng"
+						/>
 					</div>
 
 					<RightDrawer
@@ -590,7 +602,7 @@ const Customers = ({
 								</label>
 								<label className="text-[13px] font-medium text-slate-700">
 									<span className="mb-1 block">Nhóm khách hàng</span>
-									<select
+									<Combobox
 										value={form.groupId}
 										onChange={e =>
 											setForm({ ...form, groupId: Number(e.target.value) || 0 })
@@ -603,7 +615,7 @@ const Customers = ({
 												{g.name} ({g.code})
 											</option>
 										))}
-									</select>
+									</Combobox>
 								</label>
 							</div>
 

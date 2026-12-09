@@ -1,3 +1,4 @@
+import Combobox from "../components/Combobox";
 import React, { useState, useEffect } from "react";
 import {
   Plus,
@@ -197,7 +198,7 @@ const Materials = ({ isArchive = false }: { isArchive?: boolean }) => {
             )}
           </div>
           <div className="flex items-center gap-2">
-            <select
+            <Combobox
               value={pageSize}
               onChange={(e) => setPageSize(parseInt(e.target.value))}
               className="border rounded px-2 py-1 bg-gray-50 text-sm font-medium outline-none"
@@ -205,7 +206,7 @@ const Materials = ({ isArchive = false }: { isArchive?: boolean }) => {
               <option value={10}>10</option>
               <option value={20}>20</option>
               <option value={50}>50</option>
-            </select>
+            </Combobox>
             <span className="text-gray-500 text-sm">vật tư / trang</span>
           </div>
         </div>
@@ -469,7 +470,7 @@ const Materials = ({ isArchive = false }: { isArchive?: boolean }) => {
                     <button
                       type="button"
                       onClick={handleAddPackaging}
-                      className="text-[10px] bg-[#e9e3ff] text-[#422afb] px-3 py-1.5 rounded-[10px] font-bold hover:bg-[#422afb] hover:text-white transition-all uppercase"
+                      className="text-[10px] bg-[#eff6ff] text-[#3b82f6] px-3 py-1.5 rounded-[10px] font-bold hover:bg-[#3b82f6] hover:text-white transition-all uppercase"
                     >
                       + Thêm quy cách (Cái/Kiện/Cuộn)
                     </button>

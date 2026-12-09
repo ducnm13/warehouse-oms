@@ -1,3 +1,5 @@
+import Combobox from "../../components/Combobox";
+import { DateInput } from "../../components/DateRangeCalendar";
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
@@ -14,6 +16,8 @@ import {
 import ReportPeriodFilter from "../../components/ReportPeriodFilter";
 import { useCanViewMoney } from "../../hooks/useCanViewMoney";
 import { useHasPermission } from "../../hooks/useHasPermission";
+import TablePagination from "../../components/TablePagination";
+import { useClientPagination } from "../../hooks/useClientPagination";
 import { apiV1 } from "../../lib/apiV1";
 import { confirm } from "../../components/ui/confirm";
 import toast from "../../components/ui/toast";
@@ -183,6 +187,8 @@ export default function ProductionOverviewReport() {
 	const rows = data?.rows || [];
 	const summary = data?.summary;
 	const assemblyRows = data?.assembly?.rows || [];
+	const pagination = useClientPagination(rows);
+	const assemblyPagination = useClientPagination(assemblyRows);
 	const assemblySummary = data?.assembly?.summary;
 	const exportExcel = useReportExport();
 
@@ -573,7 +579,7 @@ export default function ProductionOverviewReport() {
 								</tr>
 							</thead>
 							<TableState colSpan={showMoney ? 10 : 6} loading={query.isLoading} error={query.isError ? (query.error as Error).message : null} empty={!rows.length}>
-								{rows.map(row => {
+								{pagination.pagedRows.map(row => {
 									const diff = row.actualPacks - row.plannedPacks;
 									return (
 										<tr
@@ -610,6 +616,7 @@ export default function ProductionOverviewReport() {
 							</TableState>
 						</table>
 					</div>
+					<TablePagination total={rows.length} page={pagination.page} pageSize={pagination.pageSize} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} itemLabel="dòng" />
 				</ReportCard>
 			) : null}
 
@@ -641,7 +648,7 @@ export default function ProductionOverviewReport() {
 								</tr>
 							</thead>
 							<TableState colSpan={showMoney ? 9 : 3} loading={query.isLoading} error={query.isError ? (query.error as Error).message : null} empty={!assemblyRows.length}>
-								{assemblyRows.map(row => (
+								{assemblyPagination.pagedRows.map(row => (
 									<tr
 										key={row.packagingId}
 										className="cursor-pointer hover:bg-slate-50"
@@ -689,6 +696,7 @@ export default function ProductionOverviewReport() {
 							</TableState>
 						</table>
 					</div>
+					<TablePagination total={assemblyRows.length} page={assemblyPagination.page} pageSize={assemblyPagination.pageSize} onPageChange={assemblyPagination.setPage} onPageSizeChange={assemblyPagination.setPageSize} itemLabel="dòng" />
 				</ReportCard>
 			) : null}
 
@@ -753,14 +761,12 @@ export default function ProductionOverviewReport() {
 								<div className="grid gap-4 md:grid-cols-2">
 									<label>
 										Ngày chi phí <span className="text-red-500">*</span>
-										<input
-											required
-											type="date"
+										<DateInput
 											value={quickForm.costDate}
-											onChange={event =>
+											onChange={value =>
 												setQuickForm(current => ({
 													...current,
-													costDate: event.target.value,
+													costDate: value,
 												}))
 											}
 										/>
@@ -783,7 +789,7 @@ export default function ProductionOverviewReport() {
 									</label>
 									<label>
 										Áp dụng cho
-										<select
+										<Combobox
 											value={quickForm.applyTo}
 											onChange={event => {
 												const applyTo = event.target.value as ApplyTo;
@@ -802,11 +808,11 @@ export default function ProductionOverviewReport() {
 											<option value="ALL">Tất cả trong kỳ (phân bổ)</option>
 											<option value="PRODUCTION">Một lệnh sản xuất (tầng gói)</option>
 											<option value="ASSEMBLY">Một lệnh lắp ráp (tầng hộp/túi)</option>
-										</select>
+										</Combobox>
 									</label>
 									<label>
 										Phân bổ theo
-										<select
+										<Combobox
 											value={quickForm.allocationMethod}
 											onChange={event =>
 												setQuickForm(current => ({
@@ -819,13 +825,13 @@ export default function ProductionOverviewReport() {
 											<option value="BY_POWDER_KG">Kg bột</option>
 											<option value="BY_MATERIAL_VALUE">Giá trị NVL</option>
 											<option value="">Theo đối tượng chi phí</option>
-										</select>
+										</Combobox>
 									</label>
 
 									{quickForm.applyTo === "ALL" ? (
 										<label>
 											Tầng chi phí
-											<select
+											<Combobox
 												value={quickForm.tier}
 												onChange={event =>
 													setQuickForm(current => ({
@@ -839,14 +845,14 @@ export default function ProductionOverviewReport() {
 														{COST_TIER_META[value].label}
 													</option>
 												))}
-											</select>
+											</Combobox>
 										</label>
 									) : null}
 
 									{quickForm.applyTo === "PRODUCTION" ? (
 										<label className="md:col-span-2">
 											Lệnh sản xuất <span className="text-red-500">*</span>
-											<select
+											<Combobox
 												required
 												value={quickForm.productionOrderId}
 												onChange={event =>
@@ -862,14 +868,14 @@ export default function ProductionOverviewReport() {
 														{order.code} · {order.products?.name || ""}
 													</option>
 												))}
-											</select>
+											</Combobox>
 										</label>
 									) : null}
 
 									{quickForm.applyTo === "ASSEMBLY" ? (
 										<label className="md:col-span-2">
 											Lệnh lắp ráp <span className="text-red-500">*</span>
-											<select
+											<Combobox
 												required
 												value={quickForm.assemblyOrderId}
 												onChange={event =>
@@ -888,7 +894,7 @@ export default function ProductionOverviewReport() {
 															: ""}
 													</option>
 												))}
-											</select>
+											</Combobox>
 										</label>
 									) : null}
 

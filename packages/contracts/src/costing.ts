@@ -6,6 +6,7 @@ export const COST_CENTER_CATEGORIES = [
   "PACKAGING",
   "EQUIPMENT",
   "MAINTENANCE",
+  "PURCHASING",
   "OTHER",
 ] as const;
 
@@ -185,3 +186,48 @@ export const importIncidentsSchema = z.object({
   note: z.string().trim().max(500).optional().default(""),
 });
 export type ImportIncidentsInput = z.infer<typeof importIncidentsSchema>;
+
+// ── Định mức bao bì chuẩn ────────────────────────────────────────────────────
+export const PACKAGING_COST_TIERS = ["PACK", "BOX", "CARTON"] as const;
+export type PackagingCostTier = (typeof PACKAGING_COST_TIERS)[number];
+export const packagingCostTierSchema = z.enum(PACKAGING_COST_TIERS);
+
+export const packagingCostComponentSchema = z.object({
+  packagingId: z.coerce.number().int().positive(),
+  role: z.string().trim().max(40).optional().default("OTHER"),
+  quantity: z.coerce.number().min(0).max(999_999_999).default(0),
+  unitsPerInput: z.coerce.number().min(0).max(999_999_999).default(0),
+  lossPercent: z.coerce.number().min(0).max(100).default(0),
+});
+export type PackagingCostComponentInput = z.infer<
+  typeof packagingCostComponentSchema
+>;
+
+export const packagingCostSpecSchema = z.object({
+  tier: packagingCostTierSchema.default("PACK"),
+  innerPackagingId: optionalId,
+  innerQty: z.coerce.number().min(0).max(999_999_999).default(0),
+  filmPackagingId: optionalId,
+  filmUnitsPerRoll: z.coerce.number().min(0).max(999_999_999).default(0),
+  filmLossPercent: z.coerce.number().min(0).max(100).default(0),
+  bagPackagingId: optionalId,
+  boxPackagingId: optionalId,
+  cartonPackagingId: optionalId,
+  boxesPerCarton: z.coerce.number().min(0).max(999_999_999).default(0),
+  gluePackagingId: optionalId,
+  glueQtyPerUnit: z.coerce.number().min(0).max(999_999_999).default(0),
+  components: z.array(packagingCostComponentSchema).max(50).optional().default([]),
+  note: z.string().trim().max(500).optional().default(""),
+});
+export type PackagingCostSpecInput = z.infer<typeof packagingCostSpecSchema>;
+
+export const productCostQuerySchema = z.object({
+  month: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/, "Kỳ phải có dạng YYYY-MM")
+    .optional(),
+  warehouseId: z.coerce.number().int().positive().optional(),
+  search: z.string().trim().max(255).optional(),
+});
+export type ProductCostQuery = z.infer<typeof productCostQuerySchema>;
+

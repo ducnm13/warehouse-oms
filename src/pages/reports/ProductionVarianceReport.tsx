@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import ReportPeriodFilter from "../../components/ReportPeriodFilter";
+import TablePagination from "../../components/TablePagination";
+import { useClientPagination } from "../../hooks/useClientPagination";
 import { apiV1 } from "../../lib/apiV1";
 import { useCanViewMoney } from "../../hooks/useCanViewMoney";
 import { formatDate } from "../../lib/utils";
@@ -40,6 +42,7 @@ export default function ProductionVarianceReport() {
 	});
 	const data = query.data?.data;
 	const rows = data?.rows || [];
+	const pagination = useClientPagination(rows);
 	const summary = data?.summary;
 	const exportExcel = useReportExport();
 	const onExport = () =>
@@ -95,7 +98,7 @@ export default function ProductionVarianceReport() {
 							</tr>
 						</thead>
 						<TableState colSpan={showMoney ? 6 : 5} loading={query.isLoading} error={query.isError ? (query.error as Error).message : null} empty={!rows.length}>
-							{rows.map(row => (
+							{pagination.pagedRows.map(row => (
 								<tr key={`${row.orderId}-${row.materialId}`}>
 									<td><b>{row.code}</b><small>{row.productName} · {formatDate(row.completedAt)}</small></td>
 									<td>{row.materialName}<small>{row.packagingName}</small></td>
@@ -113,6 +116,7 @@ export default function ProductionVarianceReport() {
 						</TableState>
 					</table>
 				</div>
+				<TablePagination total={rows.length} page={pagination.page} pageSize={pagination.pageSize} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} itemLabel="dòng" />
 			</ReportCard>
 		</ReportShell>
 	);

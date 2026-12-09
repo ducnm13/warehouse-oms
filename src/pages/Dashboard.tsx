@@ -28,6 +28,8 @@ import DatePicker, { registerLocale } from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 import { vi } from "date-fns/locale/vi";
 import toast from "../components/ui/toast"; // <--- Thư viện quan trọng để nút chạy được
+import TablePagination from "../components/TablePagination";
+import { useClientPagination } from "../hooks/useClientPagination";
 
 // Đăng ký ngôn ngữ tiếng Việt
 registerLocale("vi", vi);
@@ -94,6 +96,7 @@ const Dashboard = ({ setActiveItem }: DashboardProps) => {
       powder: number; // Bột tiêu hao
     }[];
   }>({ totalPowder: 0, items: [] });
+  const productionPagination = useClientPagination(productionStats.items);
 
   // Hàm chuyển đổi qua lại giữa các tháng
   const changeMonth = (offset: number) => {
@@ -647,7 +650,7 @@ const Dashboard = ({ setActiveItem }: DashboardProps) => {
                 </tr>
               </thead>
               <tbody>
-                {productionStats.items.map((item) => (
+                {productionPagination.pagedRows.map((item) => (
                   <tr
                     key={`${item.sku || item.name}-${item.packagingName || ""}`}
                     className="border-b border-gray-50 hover:bg-gray-50/30 transition-colors"
@@ -694,6 +697,14 @@ const Dashboard = ({ setActiveItem }: DashboardProps) => {
               </tbody>
             </table>
           </div>
+          <TablePagination
+            total={productionStats.items.length}
+            page={productionPagination.page}
+            pageSize={productionPagination.pageSize}
+            onPageChange={productionPagination.setPage}
+            onPageSizeChange={productionPagination.setPageSize}
+            itemLabel="dòng"
+          />
         </div>
       )}
     </div>

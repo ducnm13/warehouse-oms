@@ -8,6 +8,8 @@ import type {
   CostSheetCreateInput,
   CostSheetListQuery,
   ImportIncidentsInput,
+  PackagingCostSpecInput,
+  ProductCostQuery,
   UnbilledIncidentQuery,
 } from "@challenge/contracts";
 import {
@@ -31,6 +33,10 @@ import {
 } from "./costing.repository";
 import { buildAssemblyCostReport } from "./assembly-cost-report";
 import { buildProductionCostReport } from "./production-cost-report";
+import {
+  buildPackagingCostReport,
+  type PackagingOption,
+} from "./packaging-cost-report";
 
 const nowIso = () => new Date().toISOString();
 const dateOnly = (value: string) => new Date(`${value}T00:00:00.000Z`);
@@ -113,6 +119,36 @@ async function ensureIncident(id?: number | null) {
     throw new HttpError(422, "INCIDENT_NOT_FOUND", "Sự cố kỹ thuật không tồn tại");
   }
 }
+
+async function loadCostPriceMap() {
+  const [priceRows, ledgerRows] = await Promise.all([
+    costingRepository.costPrices(),
+    costingRepository.latestLedgerCosts(),
+  ]);
+  const map = new Map<number, number>();
+  for (const row of ledgerRows) {
+    const value = Number(row.unitCost || 0);
+    if (value > 0) map.set(Number(row.packagingId), value);
+  }
+  // Giá COST trong danh mục là giá chuẩn, ưu tiên hơn giá vốn tồn kho.
+  for (const row of priceRows) {
+    const value = Number(row.price || 0);
+    if (value > 0) map.set(Number(row.packagingId), value);
+  }
+  return map;
+}
+
+const monthRange = (month?: string) => {
+  const key = /^\d{4}-\d{2}$/.test(String(month || ""))
+    ? String(month)
+    : new Date().toISOString().slice(0, 7);
+  const [year, monthNumber] = key.split("-").map(Number);
+  return {
+    key,
+    from: new Date(Date.UTC(year, monthNumber - 1, 1)),
+    toExclusive: new Date(Date.UTC(year, monthNumber, 1)),
+  };
+};
 
 const mapEntryChanges = (row: any): AuditChange[] =>
   COST_ENTRY_AUDIT.map(field => ({
@@ -499,11 +535,292 @@ export const costingService = {
     };
   },
 
+  // ── Định mức bao bì & giá cost sản phẩm ────────────────────────────────────
+  async packagingOptions(search?: string) {
+    const [rows, prices] = await Promise.all([
+      costingRepository.packagingsForCost(search),
+      loadCostPriceMap(),
+    ]);
+    return rows.map(row => ({
+      id: row.id,
+      sku: row.sku,
+      name: row.name,
+      unit: row.unit,
+      packCount: Number(row.packCount || 1),
+      productId: row.productId,
+      productSku: row.products?.sku || null,
+      productName: row.products?.name || row.name,
+      category: row.products?.category || "PRODUCT",
+      costPrice: prices.get(row.id) || 0,
+    }));
+  },
+
+  async packagingSpecs() {
+    const [specs, packagings] = await Promise.all([
+      costingRepository.packagingCostSpecs(),
+      costingRepository.packagingsForCost(),
+    ]);
+    const byId = new Map(packagings.map(row => [row.id, row]));
+    return specs.map(spec => {
+      const packaging = byId.get(spec.packagingId);
+      return {
+        ...spec,
+        innerQty: Number(spec.innerQty || 0),
+        filmUnitsPerRoll: Number(spec.filmUnitsPerRoll || 0),
+        filmLossPercent: Number(spec.filmLossPercent || 0),
+        boxesPerCarton: Number(spec.boxesPerCarton || 0),
+        glueQtyPerUnit: Number(spec.glueQtyPerUnit || 0),
+        packaging: packaging
+          ? {
+              id: packaging.id,
+              sku: packaging.sku,
+              name: packaging.name,
+              unit: packaging.unit,
+              productName: packaging.products?.name || packaging.name,
+            }
+          : null,
+      };
+    });
+  },
+
+  async savePackagingSpec(
+    packagingId: number,
+    input: PackagingCostSpecInput,
+    _userId: number,
+  ) {
+    const packagings = await costingRepository.packagingsForCost();
+    const byId = new Map(packagings.map(row => [row.id, row]));
+    if (!byId.has(packagingId)) {
+      throw new HttpError(
+        422,
+        "PACKAGING_NOT_FOUND",
+        "Quy cách thành phẩm không tồn tại",
+      );
+    }
+    const components = (input.components || [])
+      .filter(item => Number(item.packagingId) > 0)
+      .map(item => ({
+        packagingId: Number(item.packagingId),
+        role: String(item.role || "OTHER").slice(0, 40),
+        quantity: Number(item.quantity || 0),
+        unitsPerInput: Number(item.unitsPerInput || 0),
+        lossPercent: Number(item.lossPercent || 0),
+      }));
+    const componentIds = [
+      input.innerPackagingId,
+      input.filmPackagingId,
+      input.bagPackagingId,
+      input.boxPackagingId,
+      input.cartonPackagingId,
+      input.gluePackagingId,
+      ...components.map(item => item.packagingId),
+    ]
+      .map(value => Number(value || 0))
+      .filter(Boolean);
+    for (const id of componentIds) {
+      if (!byId.has(id)) {
+        throw new HttpError(
+          422,
+          "PACKAGING_COMPONENT_NOT_FOUND",
+          "Vật tư/bao bì thành phần không tồn tại",
+        );
+      }
+    }
+    if (
+      input.innerPackagingId &&
+      Number(input.innerPackagingId) === Number(packagingId)
+    ) {
+      throw new HttpError(
+        422,
+        "PACKAGING_SPEC_SELF_REFERENCE",
+        "Quy cách lồng nhau không được trỏ về chính nó",
+      );
+    }
+    if (
+      input.tier === "PACK" &&
+      !input.filmPackagingId &&
+      !input.bagPackagingId &&
+      !input.cartonPackagingId &&
+      !components.length
+    ) {
+      throw new HttpError(
+        422,
+        "PACKAGING_SPEC_EMPTY",
+        "Gói lẻ cần chọn film, túi/bao bì hoặc thùng",
+      );
+    }
+    if (input.tier !== "PACK" && !input.innerPackagingId) {
+      throw new HttpError(
+        422,
+        "PACKAGING_SPEC_INNER_REQUIRED",
+        "Hộp/thùng cần chọn quy cách cấp trong",
+      );
+    }
+
+    const data = {
+      tier: input.tier,
+      innerPackagingId: input.innerPackagingId || null,
+      innerQty: input.tier === "PACK" ? 0 : Number(input.innerQty || 0),
+      filmPackagingId:
+        input.tier === "PACK" ? input.filmPackagingId || null : null,
+      filmUnitsPerRoll:
+        input.tier === "PACK" ? Number(input.filmUnitsPerRoll || 0) : 0,
+      filmLossPercent:
+        input.tier === "PACK" ? Number(input.filmLossPercent || 0) : 0,
+      bagPackagingId:
+        input.tier === "PACK" ? input.bagPackagingId || null : null,
+      boxPackagingId:
+        input.tier === "PACK" ? null : input.boxPackagingId || null,
+      cartonPackagingId:
+        input.tier === "PACK" || input.tier === "BOX"
+          ? input.cartonPackagingId || null
+          : null,
+      boxesPerCarton:
+        input.tier === "PACK" || input.tier === "BOX"
+          ? Number(input.boxesPerCarton || 0)
+          : 0,
+      gluePackagingId:
+        input.tier === "PACK" ? null : input.gluePackagingId || null,
+      glueQtyPerUnit:
+        input.tier === "PACK" ? 0 : Number(input.glueQtyPerUnit || 0),
+      components,
+      note: input.note || null,
+    };
+    const spec = await costingRepository.upsertPackagingCostSpec(
+      packagingId,
+      data,
+    );
+    return {
+      ...spec,
+      innerQty: Number(spec.innerQty || 0),
+      filmUnitsPerRoll: Number(spec.filmUnitsPerRoll || 0),
+      filmLossPercent: Number(spec.filmLossPercent || 0),
+      boxesPerCarton: Number(spec.boxesPerCarton || 0),
+      glueQtyPerUnit: Number(spec.glueQtyPerUnit || 0),
+    };
+  },
+
+  async removePackagingSpec(packagingId: number) {
+    await costingRepository.deletePackagingCostSpec(packagingId);
+    return { success: true };
+  },
+
+  async productCosts(input: ProductCostQuery) {
+    const range = monthRange(input.month);
+    const [raw, entries, orderLines, packagingRows, specs, prices, sheets] =
+      await Promise.all([
+        reportingRepository.productionOverview({
+          from: range.from,
+          toExclusive: range.toExclusive,
+          warehouseId: input.warehouseId,
+        }),
+        costingRepository.entriesForAllocation({
+          from: range.from,
+          toExclusive: range.toExclusive,
+          warehouseId: input.warehouseId,
+        }),
+        costingRepository.orderLinesForAllocation({
+          from: range.from,
+          toExclusive: range.toExclusive,
+          warehouseId: input.warehouseId,
+        }),
+        costingRepository.packagingsForCost(input.search),
+        costingRepository.packagingCostSpecs(),
+        loadCostPriceMap(),
+        costingRepository.postedCostSheetsBefore(range.toExclusive),
+      ]);
+
+    const allocationEntries = entries.map(row => ({
+      id: row.id,
+      amount: Number(row.amount || 0),
+      allocationMethod: row.allocationMethod || null,
+      productionOrderId: row.productionOrderId,
+      assemblyOrderId: row.assemblyOrderId,
+      costTier: row.costTier || "PACK",
+      costCenterId: row.costCenterId,
+      costCenterCode: row.costCenter?.code || "",
+      costCenterName: row.costCenter?.name || "",
+      costCenterCategory: row.costCenter?.category || "OTHER",
+      costCenterDefaultMethod:
+        row.costCenter?.defaultAllocationMethod || "BY_ACTUAL_QTY",
+    }));
+    const packEntries = allocationEntries.filter(
+      entry =>
+        entry.costTier !== "ASSEMBLY" || Boolean(entry.productionOrderId),
+    );
+    const report = buildProductionCostReport(
+      raw,
+      packEntries,
+      orderLines.map(row => ({
+        orderId: Number(row.orderId),
+        packagingId: Number(row.packagingId),
+        actualPacks: Number(row.actualPacks || 0),
+        allocationPercent: Number(row.allocationPercent || 0),
+      })),
+    );
+
+    const production = new Map(
+      report.rows.map(row => [
+        row.packagingId,
+        {
+          materialCostPerUnit: row.materialCostPerUnit,
+          overheadPerUnit: row.actualPacks
+            ? row.overheadCost / row.actualPacks
+            : 0,
+          actualPacks: row.actualPacks,
+        },
+      ]),
+    );
+
+    // Carry-forward: bảng chốt mới nhất trước, mỗi quy cách chỉ lấy bản gần nhất.
+    const previousPackCosts = new Map<number, number>();
+    const previousAssemblyCosts = new Map<number, number>();
+    for (const sheet of sheets) {
+      const pack = new Map<number, number>();
+      const assembly = new Map<number, number>();
+      for (const line of sheet.lines) {
+        const target = line.tier === "ASSEMBLY" ? assembly : pack;
+        const id = Number(line.packagingId);
+        target.set(id, (target.get(id) || 0) + Number(line.unitCost || 0));
+      }
+      for (const [id, value] of pack) {
+        if (!previousPackCosts.has(id) && value > 0)
+          previousPackCosts.set(id, value);
+      }
+      for (const [id, value] of assembly) {
+        if (!previousAssemblyCosts.has(id) && value > 0)
+          previousAssemblyCosts.set(id, value);
+      }
+    }
+
+    const packagingOptions: PackagingOption[] = packagingRows.map(row => ({
+      id: row.id,
+      sku: row.sku,
+      name: row.name,
+      unit: row.unit,
+      packCount: Number(row.packCount || 1),
+      productId: row.productId,
+      productSku: row.products?.sku || null,
+      productName: row.products?.name || row.name,
+      category: row.products?.category || "PRODUCT",
+    }));
+
+    const result = buildPackagingCostReport({
+      packagings: packagingOptions,
+      specs,
+      prices,
+      production,
+      previousPackCosts,
+      previousAssemblyCosts,
+    });
+    return { month: range.key, ...result };
+  },
+
   // ── Cost sheets ────────────────────────────────────────────────────────────
   async createSheet(input: CostSheetCreateInput, userId: number) {
     const from = dateOnly(input.fromDate);
     const toExclusive = dayAfter(input.toDate);
-    const [raw, assemblyOrders, entries, orderLines] = await Promise.all([
+    const [raw, assemblyOrders, entries, orderLines, packagingRows, specs, prices, previousSheets] = await Promise.all([
       reportingRepository.productionOverview({
         from,
         toExclusive,
@@ -524,6 +841,10 @@ export const costingService = {
         toExclusive,
         warehouseId: input.warehouseId ?? undefined,
       }),
+      costingRepository.packagingsForCost(),
+      costingRepository.packagingCostSpecs(),
+      loadCostPriceMap(),
+      costingRepository.postedCostSheetsBefore(from),
     ]);
     if (!raw.length && !assemblyOrders.length) {
       throw new HttpError(
@@ -584,8 +905,69 @@ export const costingService = {
       assemblyEntries,
     );
 
+    const productionBase = new Map(
+      report.rows.map(row => [
+        row.packagingId,
+        {
+          materialCostPerUnit: row.materialCostPerUnit,
+          overheadPerUnit: row.actualPacks
+            ? row.overheadCost / row.actualPacks
+            : 0,
+          actualPacks: row.actualPacks,
+        },
+      ]),
+    );
+    const previousPackCosts = new Map<number, number>();
+    const previousAssemblyCosts = new Map<number, number>();
+    for (const previous of previousSheets) {
+      const pack = new Map<number, number>();
+      const assembly = new Map<number, number>();
+      for (const line of previous.lines) {
+        const target = line.tier === "ASSEMBLY" ? assembly : pack;
+        const packagingId = Number(line.packagingId);
+        target.set(
+          packagingId,
+          (target.get(packagingId) || 0) + Number(line.unitCost || 0),
+        );
+      }
+      for (const [packagingId, value] of pack) {
+        if (!previousPackCosts.has(packagingId) && value > 0)
+          previousPackCosts.set(packagingId, value);
+      }
+      for (const [packagingId, value] of assembly) {
+        if (!previousAssemblyCosts.has(packagingId) && value > 0)
+          previousAssemblyCosts.set(packagingId, value);
+      }
+    }
+    const packagingOptions: PackagingOption[] = packagingRows.map(row => ({
+      id: row.id,
+      sku: row.sku,
+      name: row.name,
+      unit: row.unit,
+      packCount: Number(row.packCount || 1),
+      productId: row.productId,
+      productSku: row.products?.sku || null,
+      productName: row.products?.name || row.name,
+      category: row.products?.category || "PRODUCT",
+    }));
+    const specReport = buildPackagingCostReport({
+      packagings: packagingOptions,
+      specs,
+      prices,
+      production: productionBase,
+      previousPackCosts,
+      previousAssemblyCosts,
+    });
+    const productionPackagingIds = new Set(
+      report.rows.map(row => row.packagingId),
+    );
+    const assemblyPackagingIds = new Set(
+      assemblyReport.rows.map(row => row.packagingId),
+    );
+
     const code = await resolveDocumentCode("cost_sheet", "");
     const postedAt = input.status === "POSTED" ? new Date() : null;
+    let specTotalAmount = 0;
 
     const sheetId = await prisma.$transaction(async tx => {
       const sheet = await tx.product_cost_sheets.create({
@@ -668,6 +1050,31 @@ export const costingService = {
           });
         }
       }
+      // Bao bì theo định mức chuẩn (film cuộn, hộp, thùng, keo dán).
+      // - Gói sản xuất: chỉ cộng phần bao bì, vì NVL + chi phí chung đã có ở trên.
+      // - Hộp/thùng không có lệnh lắp ráp: cộng toàn bộ giá cost của quy cách.
+      for (const row of specReport.rows) {
+        if (row.tier !== "PACK" && assemblyPackagingIds.has(row.packagingId))
+          continue;
+        const amount =
+          row.tier === "PACK"
+            ? productionPackagingIds.has(row.packagingId)
+              ? row.packagingCost
+              : row.totalCost
+            : row.totalCost;
+        if (!amount) continue;
+        specTotalAmount += amount;
+        lines.push({
+          sheetId: sheet.id,
+          packagingId: row.packagingId,
+          costCenterId: null,
+          costComponent: "PACKAGING_STANDARD",
+          tier: row.tier === "PACK" ? "PACK" : "ASSEMBLY",
+          actualQty: 1,
+          allocatedAmount: amount,
+          unitCost: amount,
+        });
+      }
       if (lines.length) {
         await tx.product_cost_sheet_lines.createMany({ data: lines });
       }
@@ -684,7 +1091,7 @@ export const costingService = {
             field: "totalCost",
             label: "Tổng giá thành 2 tầng",
             oldValue: null,
-            newValue: round2(report.summary.totalCost + assemblyReport.summary.totalCost),
+            newValue: round2(report.summary.totalCost + assemblyReport.summary.totalCost + specTotalAmount),
           },
           {
             field: "packTotalCost",

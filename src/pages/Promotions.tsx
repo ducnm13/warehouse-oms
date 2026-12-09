@@ -1,3 +1,4 @@
+import Combobox from "../components/Combobox";
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -22,6 +23,7 @@ import type { Product, PromotionProgramV1, Warehouse } from "../types";
 import { useMultiEscapeKey } from "../hooks/useEscapeKey";
 import { DateInput } from "../components/DateRangeCalendar";
 import ListToolbar from "../components/ListToolbar";
+import TablePagination from "../components/TablePagination";
 import type { FilterField, FilterValues } from "../components/FilterDrawer";
 import { exportExcelFile } from "../lib/excelExport";
 type Form = {
@@ -500,27 +502,13 @@ export default function Promotions() {
 						</table>
 					</div>
 				)}
-				{meta?.totalPages > 1 && (
-					<div className="erp-pagination">
-						<button
-							className="erp-btn"
-							disabled={page <= 1}
-							onClick={() => setPage(x => x - 1)}
-						>
-							Trước
-						</button>
-						<span>
-							Trang {page}/{meta.totalPages}
-						</span>
-						<button
-							className="erp-btn"
-							disabled={page >= meta.totalPages}
-							onClick={() => setPage(x => x + 1)}
-						>
-							Sau
-						</button>
-					</div>
-				)}
+				<TablePagination
+					total={Number(meta?.total || 0)}
+					page={page}
+					pageSize={Number(meta?.limit || 20)}
+					onPageChange={setPage}
+					itemLabel="chương trình"
+				/>
 			</div>
 			{open && (
 				<div className="erp-modal-backdrop">
@@ -592,7 +580,7 @@ export default function Promotions() {
 									</label>
 									<label>
 										Phạm vi
-										<select
+										<Combobox
 											value={form.customerScope}
 											onChange={e =>
 												setForm({
@@ -604,7 +592,7 @@ export default function Promotions() {
 										>
 											<option value="ALL">Mọi khách hàng</option>
 											<option value="GROUP">Nhóm khách hàng</option>
-										</select>
+										</Combobox>
 									</label>
 									{form.customerScope === "GROUP" && (
 										<label>
@@ -672,7 +660,7 @@ export default function Promotions() {
 									</label>
 									<label>
 										Kho hàng tặng
-										<select
+										<Combobox
 											value={form.warehouseId}
 											onChange={e =>
 												setForm({ ...form, warehouseId: +e.target.value })
@@ -684,7 +672,7 @@ export default function Promotions() {
 													{x.name}
 												</option>
 											))}
-										</select>
+										</Combobox>
 									</label>
 								</div>
 								<label>

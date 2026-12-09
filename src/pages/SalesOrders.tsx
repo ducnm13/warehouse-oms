@@ -1,3 +1,4 @@
+import Combobox from "../components/Combobox";
 import React, { useMemo, useRef, useState, useEffect } from "react";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -42,6 +43,7 @@ import TableActions from "../components/TableActions";
 import { EntityHistoryButton } from "../components/EntityHistoryButton";
 import DetailOptionsMenu from "../components/DetailOptionsMenu";
 import ListToolbar from "../components/ListToolbar";
+import TablePagination from "../components/TablePagination";
 import ProductSuggestions, {
 	type SuggestedProduct,
 } from "../components/ProductSuggestions";
@@ -1637,7 +1639,7 @@ export default function SalesOrders() {
 										<td>{formatDate(order.orderDate)}</td>
 										<td>
 											<button
-												className="font-bold text-[#422afb] hover:underline"
+												className="font-bold text-[#3b82f6] hover:underline"
 												onClick={async () => {
 													setSelected(order);
 													setInventoryIssues([]);
@@ -1808,27 +1810,13 @@ export default function SalesOrders() {
 						</table>
 					</div>
 				)}
-				{meta?.totalPages > 1 && (
-					<div className="flex justify-end gap-2 p-3">
-						<button
-							className="erp-btn"
-							disabled={page <= 1}
-							onClick={() => setPage(value => value - 1)}
-						>
-							Trước
-						</button>
-						<span className="px-3 py-2 text-sm">
-							Trang {page}/{meta.totalPages}
-						</span>
-						<button
-							className="erp-btn"
-							disabled={page >= meta.totalPages}
-							onClick={() => setPage(value => value + 1)}
-						>
-							Sau
-						</button>
-					</div>
-				)}
+				<TablePagination
+					total={Number(meta?.total || 0)}
+					page={page}
+					pageSize={Number(meta?.limit || 20)}
+					onPageChange={setPage}
+					itemLabel="chứng từ"
+				/>
 			</Card>
 			{open && (
 				<div className="erp-modal-backdrop">
@@ -1927,7 +1915,7 @@ export default function SalesOrders() {
 									</label>
 									<label>
 										Kho xuất
-										<select
+										<Combobox
 											{...form.register("warehouseId", { valueAsNumber: true })}
 										>
 											<option value={0}>Chọn kho</option>
@@ -1936,7 +1924,7 @@ export default function SalesOrders() {
 													{warehouse.name}
 												</option>
 											))}
-										</select>
+										</Combobox>
 									</label>
 									<label>
 										Bảng giá
@@ -1972,17 +1960,17 @@ export default function SalesOrders() {
 									</label>
 									<label>
 										Ý định thu tiền
-										<select {...form.register("paymentIntent")}>
+										<Combobox {...form.register("paymentIntent")}>
 											<option value="UNPAID">Ghi công nợ</option>
 											<option value="PAID">Thu ngay khi lưu</option>
-										</select>
+										</Combobox>
 									</label>
 									<label>
 										Phương thức
-										<select {...form.register("paymentMethod")}>
+										<Combobox {...form.register("paymentMethod")}>
 											<option value="CASH">Tiền mặt</option>
 											<option value="BANK">Chuyển khoản</option>
-										</select>
+										</Combobox>
 									</label>
 								</div>
 								{hasSalesSuggestionHistory && (
@@ -3086,7 +3074,7 @@ export default function SalesOrders() {
 								</label>
 								<label>
 									Hình thức
-									<select
+									<Combobox
 										value={paymentMethod}
 										onChange={event =>
 											setPaymentMethod(event.target.value as "CASH" | "BANK")
@@ -3094,7 +3082,7 @@ export default function SalesOrders() {
 									>
 										<option value="BANK">Chuyển khoản</option>
 										<option value="CASH">Tiền mặt</option>
-									</select>
+									</Combobox>
 								</label>
 							</div>
 							<label>
@@ -3208,7 +3196,7 @@ export default function SalesOrders() {
 									</label>
 									<label>
 										Nhóm khách hàng
-										<select
+										<Combobox
 											value={customerForm.groupId}
 											onChange={e =>
 												setCustomerForm({
@@ -3223,7 +3211,7 @@ export default function SalesOrders() {
 													{g.name} ({g.code})
 												</option>
 											))}
-										</select>
+										</Combobox>
 									</label>
 									<label className="md:col-span-2">
 										Địa chỉ

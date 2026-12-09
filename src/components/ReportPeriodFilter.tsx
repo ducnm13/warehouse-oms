@@ -1,3 +1,4 @@
+import Combobox from "./Combobox";
 import React from "react";
 import DateRangeCalendar from "./DateRangeCalendar";
 
@@ -116,13 +117,13 @@ export default function ReportPeriodFilter({
 		<div className="grid gap-2 grid-cols-2 md:grid-cols-2">
 			<label className="md:col-span-1">
 				Kỳ báo cáo
-				<select value={preset} onChange={e => pickPreset(e.target.value)}>
+				<Combobox value={preset} onChange={e => pickPreset(e.target.value)}>
 					{PERIOD_OPTIONS.map(o => (
 						<option key={o.value} value={o.value}>
 							{o.label}
 						</option>
 					))}
-				</select>
+				</Combobox>
 			</label>
 			<div className="md:col-span-1">
 				<span className="mb-1 block">Khoảng ngày</span>

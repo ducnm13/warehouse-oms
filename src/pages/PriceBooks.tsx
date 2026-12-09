@@ -1,3 +1,4 @@
+import Combobox from "../components/Combobox";
 import React, { useMemo, useState, useEffect, useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -23,6 +24,7 @@ import { formatNumber, formatNumberInput, parseNumberWithSeparators } from "../l
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 import ListToolbar from "../components/ListToolbar";
+import TablePagination from "../components/TablePagination";
 import type { FilterField, FilterValues } from "../components/FilterDrawer";
 import { exportExcelFile } from "../lib/excelExport";
 
@@ -699,7 +701,7 @@ const isExpanded = (bookId: number) => !!expandedBooks[bookId];
 											<div className="flex items-center gap-2">
 												<BookOpen
 													size={16}
-													className={expanded ? "text-emerald-600" : "text-[#422afb]"}
+													className={expanded ? "text-emerald-600" : "text-[#3b82f6]"}
 												/>
 												<span className="font-semibold text-slate-800">{book.name}</span>
 											</div>
@@ -846,7 +848,7 @@ const isExpanded = (bookId: number) => !!expandedBooks[bookId];
 												<div className="text-center py-4 text-slate-400">
 													<p>Chưa có sản phẩm trong bảng giá này</p>
 													<button
-														className="mt-2 text-sm font-semibold text-[#422afb] hover:underline"
+														className="mt-2 text-sm font-semibold text-[#3b82f6] hover:underline"
 														onClick={(e) => {
 															e.stopPropagation();
 															openBulkAdd(expandedBook || book);
@@ -855,7 +857,7 @@ const isExpanded = (bookId: number) => !!expandedBooks[bookId];
 														+ Thêm hàng loạt sản phẩm
 													</button>
 													{" hoặc "}
-													<button className="mt-2 text-sm font-semibold text-[#422afb] hover:underline" onClick={(e) => { e.stopPropagation(); openAddItem(expandedBook || book); }}>
+													<button className="mt-2 text-sm font-semibold text-[#3b82f6] hover:underline" onClick={(e) => { e.stopPropagation(); openAddItem(expandedBook || book); }}>
 														Thêm từng sản phẩm
 													</button>
 												</div>
@@ -868,20 +870,13 @@ const isExpanded = (bookId: number) => !!expandedBooks[bookId];
 					</div>
 				)}
 
-				<div className="erp-pagination">
-					<span className="text-slate-500">
-						Tổng số: <b className="text-slate-800">{meta?.total ?? rows.length}</b> bảng giá
-						{meta ? <> · Hiển thị {rows.length} bảng giá trang này</> : null}
-					</span>
-					<span className="flex-1" />
-					<button className="erp-btn" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-						Trước
-					</button>
-					<span>Trang {page}/{meta?.totalPages ?? 1}</span>
-					<button className="erp-btn" disabled={!meta || page >= meta.totalPages} onClick={() => setPage((p) => p + 1)}>
-						Sau
-					</button>
-				</div>
+				<TablePagination
+					total={Number(meta?.total || rows.length)}
+					page={page}
+					pageSize={Number(meta?.limit || 20)}
+					onPageChange={setPage}
+					itemLabel="bảng giá"
+				/>
 			</Card>
 
 			{/* ── Drawer: Tạo / Sửa bảng giá ── */}
@@ -981,25 +976,25 @@ const isExpanded = (bookId: number) => !!expandedBooks[bookId];
 									</div>
 									<div>
 										<label className="block text-sm font-medium text-slate-700 mb-1">Mặc định</label>
-										<select
+										<Combobox
 											value={bookForm.isDefault ? "1" : "0"}
 											onChange={(e) => setBookForm({ ...bookForm, isDefault: e.target.value === "1" })}
 											className="w-full rounded border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-500"
 										>
 											<option value="0">Không</option>
 											<option value="1">Có</option>
-										</select>
+										</Combobox>
 									</div>
 									<div>
 										<label className="block text-sm font-medium text-slate-700 mb-1">Trạng thái</label>
-										<select
+										<Combobox
 											value={bookForm.isActive ? "1" : "0"}
 											onChange={(e) => setBookForm({ ...bookForm, isActive: e.target.value === "1" })}
 											className="w-full rounded border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-500"
 										>
 											<option value="0">Không kích hoạt</option>
 											<option value="1">Kích hoạt</option>
-										</select>
+										</Combobox>
 									</div>
 								</div>
 							</div>
@@ -1213,7 +1208,7 @@ const isExpanded = (bookId: number) => !!expandedBooks[bookId];
 										<label className="block text-sm font-medium text-slate-700 mb-1">
 											Chọn nhóm <span className="text-red-500">*</span>
 										</label>
-										<select
+										<Combobox
 											value={bulkAddForm.category}
 											onChange={(e) => setBulkAddForm({ ...bulkAddForm, category: e.target.value })}
 											className="w-full rounded border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-500"
@@ -1224,7 +1219,7 @@ const isExpanded = (bookId: number) => !!expandedBooks[bookId];
 													{cat}
 												</option>
 											))}
-										</select>
+										</Combobox>
 									</div>
 								)}
 

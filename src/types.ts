@@ -20,6 +20,7 @@ export interface User {
 	fullName: string;
 	roles?: string[];
 	permissions?: string[];
+	gender?: "MALE" | "FEMALE" | null;
 	avatarUrl?: string | null;
 }
 
@@ -1226,6 +1227,7 @@ export type CostCenterCategory =
 	| "PACKAGING"
 	| "EQUIPMENT"
 	| "MAINTENANCE"
+	| "PURCHASING"
 	| "OTHER";
 
 export type CostAllocationMethod =
@@ -1335,4 +1337,80 @@ export interface UnbilledIncidentV1 {
 	resolvedAt: string | null;
 	cost: number;
 	assigneeName: string | null;
+}
+
+export type PackagingCostTier = "PACK" | "BOX" | "CARTON";
+
+export interface PackagingOptionV1 {
+	id: number;
+	sku: string | null;
+	name: string;
+	unit: string | null;
+	packCount: number;
+	productId: number | null;
+	productSku: string | null;
+	productName: string;
+	category: string;
+	costPrice: number;
+}
+
+export interface PackagingCostComponentV1 {
+	role: "INNER" | "FILM" | "BAG" | "BOX" | "CARTON" | "GLUE";
+	packagingId: number;
+	name: string;
+	unit: string | null;
+	quantity: number;
+	unitCost: number;
+	amount: number;
+}
+
+export interface PackagingCostRowV1 {
+	packagingId: number;
+	sku: string | null;
+	name: string;
+	unit: string | null;
+	productName: string;
+	packCount: number;
+	tier: PackagingCostTier;
+	hasSpec: boolean;
+	materialCost: number;
+	overheadCost: number;
+	packagingCost: number;
+	totalCost: number;
+	source: "CURRENT" | "PREVIOUS" | "NONE";
+	components: PackagingCostComponentV1[];
+}
+
+export interface PackagingCostSpecComponentV1 {
+	packagingId: number;
+	role: string;
+	quantity: number;
+	unitsPerInput: number;
+	lossPercent: number;
+}
+
+export interface PackagingCostSpecV1 {
+	id: number;
+	packagingId: number;
+	tier: PackagingCostTier;
+	innerPackagingId: number | null;
+	innerQty: number;
+	filmPackagingId: number | null;
+	filmUnitsPerRoll: number;
+	filmLossPercent: number;
+	bagPackagingId: number | null;
+	boxPackagingId: number | null;
+	cartonPackagingId: number | null;
+	boxesPerCarton: number;
+	gluePackagingId: number | null;
+	glueQtyPerUnit: number;
+	components?: PackagingCostSpecComponentV1[] | null;
+	note: string | null;
+	packaging?: {
+		id: number;
+		sku: string | null;
+		name: string;
+		unit: string | null;
+		productName: string;
+	} | null;
 }

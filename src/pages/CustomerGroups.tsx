@@ -1,3 +1,4 @@
+import Combobox from "../components/Combobox";
 import React, { useState, useEffect } from 'react';
 import {
   Edit,
@@ -10,6 +11,8 @@ import {
 import toast from '../components/ui/toast';
 import { confirm } from '../components/ui/confirm';
 import RightDrawer from '../components/RightDrawer';
+import TablePagination from '../components/TablePagination';
+import { useClientPagination } from '../hooks/useClientPagination';
 import { apiV1 } from '../lib/apiV1';
 import ListToolbar from '../components/ListToolbar';
 import type { FilterField, FilterValues } from '../components/FilterDrawer';
@@ -171,6 +174,7 @@ function CustomerGroups() {
       (!filters.priceBookId ||
         String(g.priceBookId || '') === filters.priceBookId),
   );
+  const groupPagination = useClientPagination(filtered);
   const filterFields: FilterField[] = [
     {
       type: 'select',
@@ -256,7 +260,7 @@ function CustomerGroups() {
                   </td>
                 </tr>
               ) : (
-                filtered.map(group => (
+                groupPagination.pagedRows.map(group => (
                   <tr key={group.id}>
                     <td className="font-mono text-sm font-semibold">{group.code}</td>
                     <td className="font-medium">{group.name}</td>
@@ -285,6 +289,14 @@ function CustomerGroups() {
             </tbody>
           </table>
         </div>
+        <TablePagination
+          total={filtered.length}
+          page={groupPagination.page}
+          pageSize={groupPagination.pageSize}
+          onPageChange={groupPagination.setPage}
+          onPageSizeChange={groupPagination.setPageSize}
+          itemLabel="nhóm"
+        />
       </div>
 
       <RightDrawer
@@ -354,7 +366,7 @@ function CustomerGroups() {
           </label>
           <label className="block text-[13px] font-medium text-slate-700">
             <span className="mb-1 block">Bảng giá áp dụng</span>
-            <select
+            <Combobox
               value={form.priceBookId}
               onChange={e => setForm({ ...form, priceBookId: Number(e.target.value) || 0 })}
               className="w-full rounded border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-500"
@@ -365,7 +377,7 @@ function CustomerGroups() {
                   {pb.name} ({pb.code})
                 </option>
               ))}
-            </select>
+            </Combobox>
           </label>
         </form>
       </RightDrawer>

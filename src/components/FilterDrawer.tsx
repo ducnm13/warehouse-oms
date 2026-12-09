@@ -1,3 +1,4 @@
+import Combobox from "./Combobox";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { RotateCcw, SlidersHorizontal, X } from "lucide-react";
@@ -131,7 +132,7 @@ export default function FilterDrawer({
 				<div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
 					<div>
 						<h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
-							<SlidersHorizontal size={18} className="text-[#422afb]" />
+							<SlidersHorizontal size={18} className="text-[#3b82f6]" />
 							{title}
 						</h2>
 						<p className="mt-1 text-xs text-slate-500">
@@ -176,7 +177,7 @@ export default function FilterDrawer({
 								<span className="mb-1.5 block text-[13px] font-semibold text-slate-700">
 									{field.label}
 								</span>
-								<select
+								<Combobox
 									value={draft[field.key] || ""}
 									onChange={event => update(field.key, event.target.value)}
 								>
@@ -188,7 +189,7 @@ export default function FilterDrawer({
 											{option.label}
 										</option>
 									))}
-								</select>
+								</Combobox>
 							</label>
 						);
 					})}

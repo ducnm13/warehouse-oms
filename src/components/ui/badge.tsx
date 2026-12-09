@@ -4,7 +4,7 @@ import { cn } from "../../lib/utils";
 type Tone = "brand" | "gray" | "success" | "warning" | "error" | "info";
 
 const tones: Record<Tone, string> = {
-  brand: "bg-[#e9e3ff] text-[#3311db]",
+  brand: "bg-[#eff6ff] text-[#2563eb]",
   gray: "bg-[#eef2fb] text-[#707eae]",
   success: "bg-[#ecfdf3] text-[#027a48]",
   warning: "bg-[#fffaeb] text-[#b54708]",

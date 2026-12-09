@@ -1,3 +1,4 @@
+import Combobox from "../components/Combobox";
 import React, { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -31,6 +32,7 @@ import TableActions from "../components/TableActions";
 import DetailOptionsMenu from "../components/DetailOptionsMenu";
 import { EntityHistoryButton } from "../components/EntityHistoryButton";
 import ListToolbar from "../components/ListToolbar";
+import TablePagination from "../components/TablePagination";
 import type { FilterField, FilterValues } from "../components/FilterDrawer";
 import { exportExcelFile } from "../lib/excelExport";
 import { useCanViewMoney } from "../hooks/useCanViewMoney";
@@ -489,7 +491,7 @@ export default function SalesReturns() {
 									<tr key={document.id}>
 										<td>
 											<button
-												className="font-bold text-[#422afb] hover:underline"
+												className="font-bold text-[#3b82f6] hover:underline"
 												onClick={() => setSelected(document)}
 											>
 												{document.code}
@@ -595,27 +597,13 @@ export default function SalesReturns() {
 						</table>
 					</div>
 				)}
-				{meta?.totalPages > 1 && (
-					<div className="erp-pagination">
-						<button
-							className="erp-btn"
-							disabled={page <= 1}
-							onClick={() => setPage(value => value - 1)}
-						>
-							Trước
-						</button>
-						<span>
-							Trang {page}/{meta.totalPages}
-						</span>
-						<button
-							className="erp-btn"
-							disabled={page >= meta.totalPages}
-							onClick={() => setPage(value => value + 1)}
-						>
-							Sau
-						</button>
-					</div>
-				)}
+				<TablePagination
+					total={Number(meta?.total || 0)}
+					page={page}
+					pageSize={Number(meta?.limit || 20)}
+					onPageChange={setPage}
+					itemLabel="phiếu trả hàng"
+				/>
 			</div>
 			{open && (
 				<div className="erp-modal-backdrop">
@@ -642,7 +630,7 @@ export default function SalesReturns() {
 								<div className="grid gap-4 md:grid-cols-5">
 									<label>
 										Tháng đơn bán
-										<select
+										<Combobox
 											disabled={Boolean(editing)}
 											value={orderMonth}
 											onChange={event => {
@@ -665,7 +653,7 @@ export default function SalesReturns() {
 													Tháng {month.slice(5, 7)}/{month.slice(0, 4)}
 												</option>
 											))}
-										</select>
+										</Combobox>
 									</label>
 									<label>
 										Đơn bán gốc
@@ -686,7 +674,7 @@ export default function SalesReturns() {
 									</label>
 									<label>
 										Kho nhận
-										<select
+										<Combobox
 											value={warehouseId}
 											onChange={event => setWarehouseId(+event.target.value)}
 										>
@@ -696,7 +684,7 @@ export default function SalesReturns() {
 													{warehouse.name}
 												</option>
 											))}
-										</select>
+										</Combobox>
 									</label>
 									<label>
 										Lý do

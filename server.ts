@@ -7,6 +7,7 @@ import axios from "axios";
 import mysql from "mysql2/promise";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { createHash, randomUUID } from "node:crypto";
 import ExcelJS from "exceljs";
 import { formatDate, formatNumber } from "./src/lib/utils";
 import fs from "fs";
@@ -25,6 +26,11 @@ const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET || JWT_SECRET === "fallback_secret") {
 	throw new Error("JWT_SECRET bắt buộc phải được cấu hình an toàn");
 }
+
+const MAX_LOGIN_SESSIONS = Math.max(
+	1,
+	Number(process.env.MAX_LOGIN_SESSIONS || 3) || 3,
+);
 
 // --- ZALO NOTIFICATION HELPER ---
 async function sendZaloNotification(
@@ -206,7 +212,8 @@ async function startServer() {
       username VARCHAR(255) UNIQUE,
       password TEXT,
       role VARCHAR(50),
-      fullName VARCHAR(255)
+      fullName VARCHAR(255),
+      gender VARCHAR(10)
     );
 
     CREATE TABLE IF NOT EXISTS roles (
@@ -749,6 +756,9 @@ async function startServer() {
 			"ALTER TABLE products ADD COLUMN category VARCHAR(50) DEFAULT 'PRODUCT'",
 		);
 	} catch (e) {}
+	try {
+		await db.run("ALTER TABLE users ADD COLUMN gender VARCHAR(10) NULL");
+	} catch (e) {}
 	// Bring legacy RBAC bootstrap tables up to the versioned API contract before
 	// migration 002 seeds records by role code/resource/action.
 	// If any legacy table metadata/file is damaged, drop it and let bootstrap recreate it.
@@ -1179,14 +1189,81 @@ async function startServer() {
 	}
 
 	// Legacy API Routes
-	app.post("/api/auth/login", async (req, res) => {
-		const { username, password } = req.body;
-		const user = await db.get("SELECT * FROM users WHERE username = ?", [
-			username,
-		]);
-		if (user && (await bcrypt.compare(password, user.password))) {
+	app.post("/api/auth/login", async (req: any, res: any) => {
+		try {
+			const { username, password, revokeSessionId } = req.body || {};
+			const user = await db.get("SELECT * FROM users WHERE username = ?", [
+				username,
+			]);
+			if (!user || !(await bcrypt.compare(password, user.password))) {
+				return res.status(401).json({ error: "Sai tài khoản hoặc mật khẩu" });
+			}
+
+			// Giới hạn số thiết bị đăng nhập. Khi đã đủ giới hạn, trả danh sách
+			// phiên để người dùng chọn phiên cần đăng xuất trước khi đăng nhập tiếp.
+			const activeSessions: any[] = await db.all(
+				`SELECT id, createdIp, userAgent, createdAt
+				 FROM refresh_tokens
+				 WHERE userId = ? AND familyId = 'legacy'
+				   AND revokedAt IS NULL AND expiresAt > NOW()
+				 ORDER BY createdAt DESC`,
+				[user.id],
+			);
+
+			if (activeSessions.length >= MAX_LOGIN_SESSIONS && !revokeSessionId) {
+				return res.status(409).json({
+					code: "SESSION_LIMIT",
+					error: `Tài khoản đã đăng nhập trên ${activeSessions.length} thiết bị. Vui lòng chọn một phiên để đăng xuất trước khi tiếp tục.`,
+					sessions: activeSessions.map(session => ({
+						id: String(session.id),
+						ip: session.createdIp || null,
+						userAgent: session.userAgent || null,
+						createdAt: session.createdAt,
+					})),
+				});
+			}
+
+			if (revokeSessionId) {
+				const target = activeSessions.find(
+					session => String(session.id) === String(revokeSessionId),
+				);
+				if (!target) {
+					return res.status(400).json({
+						error: "Phiên đăng nhập không hợp lệ hoặc đã bị đăng xuất",
+					});
+				}
+				await db.run(
+					`UPDATE refresh_tokens SET revokedAt = NOW()
+					 WHERE id = ? AND userId = ? AND familyId = 'legacy'`,
+					[target.id, user.id],
+				);
+			}
+
+			const forwarded = req.headers["x-forwarded-for"];
+			const ip = String(
+				(Array.isArray(forwarded) ? forwarded[0] : forwarded) ||
+					req.socket?.remoteAddress ||
+					"",
+			)
+				.split(",")[0]
+				.trim();
+			const userAgent = String(req.headers["user-agent"] || "").slice(0, 500);
+			const sessionKey = randomUUID();
+			const tokenHash = createHash("sha256").update(sessionKey).digest("hex");
+			const sessionResult: any = await db.run(
+				`INSERT INTO refresh_tokens
+					(userId, tokenHash, familyId, expiresAt, createdIp, userAgent, createdAt)
+				 VALUES (?, ?, 'legacy', DATE_ADD(NOW(), INTERVAL 30 DAY), ?, ?, NOW())`,
+				[user.id, tokenHash, ip || null, userAgent || null],
+			);
+
 			const token = jwt.sign(
-				{ id: user.id, username: user.username, role: user.role },
+				{
+					id: user.id,
+					username: user.username,
+					role: user.role,
+					sid: sessionResult.lastID,
+				},
 				JWT_SECRET,
 			);
 			let roleCodes: string[] = [];
@@ -1224,11 +1301,13 @@ async function startServer() {
 					fullName: user.fullName,
 					roles: roleCodes,
 					permissions: permissionCodes,
+					gender: user.gender || null,
 					avatarUrl: user.avatarUrl || null,
 				},
 			});
-		} else {
-			res.status(401).json({ error: "Sai tài khoản hoặc mật khẩu" });
+		} catch (error) {
+			console.error("Login error:", error);
+			res.status(500).json({ error: "Lỗi hệ thống khi đăng nhập" });
 		}
 	});
 
@@ -1263,6 +1342,20 @@ async function startServer() {
 				[decoded.id],
 			);
 			if (!user) return res.status(401).json({ error: "User not found" });
+			if (decoded.sid) {
+				const session = await db.get(
+					`SELECT id FROM refresh_tokens
+					 WHERE id = ? AND userId = ? AND familyId = 'legacy'
+					   AND revokedAt IS NULL AND expiresAt > NOW()`,
+					[decoded.sid, user.id],
+				);
+				if (!session) {
+					return res
+						.status(401)
+						.json({ error: "Phiên đăng nhập đã bị đăng xuất" });
+				}
+				user.sessionId = decoded.sid;
+			}
 			try {
 				const permRows: any[] = await db.all(
 					`SELECT DISTINCT p.code FROM user_roles ur
@@ -1295,6 +1388,115 @@ async function startServer() {
 		const permissions: string[] = user?.permissions || [];
 		return permissions.includes("system.admin") || permissions.includes(permission);
 	};
+
+	// ── Chat: nhận ảnh dán từ clipboard (client đã nén WebP/JPEG) ─────
+	app.post("/api/chat/upload", authenticate, async (req: any, res: any) => {
+		try {
+			const dataUrl = String(req.body?.dataUrl || "");
+			const match = /^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/.exec(
+				dataUrl,
+			);
+			if (!match) {
+				return res
+					.status(422)
+					.json({ success: false, message: "Ảnh không hợp lệ" });
+			}
+			const mime = match[1].toLowerCase() === "jpeg" ? "jpg" : match[1].toLowerCase();
+			const buffer = Buffer.from(match[2], "base64");
+			if (!buffer.length) {
+				return res
+					.status(422)
+					.json({ success: false, message: "Ảnh rỗng" });
+			}
+			if (buffer.length > 4 * 1024 * 1024) {
+				return res.status(413).json({
+					success: false,
+					message: "Ảnh quá lớn (tối đa 4MB)",
+				});
+			}
+			const dir = path.join(process.cwd(), "public", "uploads", "chat");
+			await fs.promises.mkdir(dir, { recursive: true });
+			const fileName = `${Date.now()}-${randomUUID()}.${mime}`;
+			await fs.promises.writeFile(path.join(dir, fileName), buffer);
+			res.json({
+				success: true,
+				message: "OK",
+				data: { url: `/public/uploads/chat/${fileName}` },
+			});
+		} catch {
+			res.status(500).json({ success: false, message: "Không lưu được ảnh" });
+		}
+	});
+
+	// ── Phiên đăng nhập theo thiết bị ─────────────────────────────────
+	app.get("/api/auth/sessions", authenticate, async (req: any, res: any) => {
+		try {
+			const rows: any[] = await db.all(
+				`SELECT id, createdIp, userAgent, createdAt
+				 FROM refresh_tokens
+				 WHERE userId = ? AND familyId = 'legacy'
+				   AND revokedAt IS NULL AND expiresAt > NOW()
+				 ORDER BY createdAt DESC`,
+				[req.user.id],
+			);
+			res.json(
+				rows.map(session => ({
+					id: String(session.id),
+					ip: session.createdIp || null,
+					userAgent: session.userAgent || null,
+					createdAt: session.createdAt,
+					isCurrent: String(session.id) === String(req.user.sessionId),
+				})),
+			);
+		} catch (error) {
+			console.error("List sessions error:", error);
+			res.status(500).json({ error: "Không tải được danh sách thiết bị" });
+		}
+	});
+
+	app.delete("/api/auth/sessions/:id", authenticate, async (req: any, res: any) => {
+		try {
+			if (String(req.params.id) === String(req.user.sessionId)) {
+				return res.status(400).json({
+					error: "Không thể đăng xuất thiết bị hiện tại tại đây. Hãy dùng nút Đăng xuất.",
+				});
+			}
+			const result: any = await db.run(
+				`UPDATE refresh_tokens SET revokedAt = NOW()
+				 WHERE id = ? AND userId = ? AND familyId = 'legacy'
+				   AND revokedAt IS NULL`,
+				[req.params.id, req.user.id],
+			);
+			if (!result.changes) {
+				return res.status(404).json({ error: "Phiên đăng nhập không tồn tại" });
+			}
+			await logAction(
+				req.user,
+				"Đăng xuất thiết bị",
+				`Tài khoản ${req.user.username} đăng xuất một phiên trên thiết bị khác`,
+			);
+			res.json({ success: true });
+		} catch (error) {
+			console.error("Revoke session error:", error);
+			res.status(500).json({ error: "Không thể đăng xuất thiết bị" });
+		}
+	});
+
+	app.post("/api/auth/logout", authenticate, async (req: any, res: any) => {
+		try {
+			if (req.user.sessionId) {
+				await db.run(
+					`UPDATE refresh_tokens SET revokedAt = NOW()
+					 WHERE id = ? AND userId = ? AND familyId = 'legacy'`,
+					[req.user.sessionId, req.user.id],
+				);
+			}
+			res.json({ success: true });
+		} catch (error) {
+			console.error("Logout error:", error);
+			res.status(500).json({ error: "Không thể đăng xuất" });
+		}
+	});
 
 	// Customers API
 	app.get("/api/customers", authenticate, async (req: any, res) => {
@@ -3223,6 +3425,10 @@ async function startServer() {
 			await db.run("INSERT IGNORE INTO user_roles (userId, roleId) VALUES (?, ?)", [userId, row.id]);
 		}
 	};
+	const normalizeGender = (value: any): string | null => {
+		const normalized = String(value || "").trim().toUpperCase();
+		return normalized === "MALE" || normalized === "FEMALE" ? normalized : null;
+	};
 
 	// Danh bạ chat: mọi tài khoản đã đăng nhập đều xem được để bắt đầu trò chuyện
 	app.get("/api/chat/users", authenticate, async (req: any, res) => {
@@ -3238,7 +3444,7 @@ async function startServer() {
 		if (!userCan(req.user, "iam.manage"))
 			return res.status(403).json({ error: "Access denied" });
 		const users: any[] = await db.all(
-			`SELECT u.id, u.username, u.role, u.fullName,
+			`SELECT u.id, u.username, u.role, u.fullName, u.gender, u.avatarUrl,
 				(SELECT GROUP_CONCAT(r.code SEPARATOR ',') FROM user_roles ur JOIN roles r ON r.id = ur.roleId WHERE ur.userId = u.id) AS roleCodes
 			 FROM users u ORDER BY u.fullName ASC`,
 		);
@@ -3248,17 +3454,18 @@ async function startServer() {
 	app.post("/api/users", authenticate, async (req: any, res) => {
 		if (!userCan(req.user, "iam.manage"))
 			return res.status(403).json({ error: "Access denied" });
-		const { fullName, role, username, password, roleIds } = req.body;
+		const { fullName, role, username, password, roleIds, gender } = req.body;
 		const resolved = await resolveRoleCodes(roleIds, role);
 		if ("error" in resolved)
 			return res.status(400).json({ error: resolved.error });
 		const normalizedRole = resolved.codes[0];
+		const normalizedGender = normalizeGender(gender);
 
 		try {
 			const hashedPassword = await bcrypt.hash(password, 10);
 			const result = await db.run(
-				"INSERT INTO users (username, password, role, fullName) VALUES (?, ?, ?, ?)",
-				[username, hashedPassword, normalizedRole, fullName],
+				"INSERT INTO users (username, password, role, fullName, gender) VALUES (?, ?, ?, ?, ?)",
+				[username, hashedPassword, normalizedRole, fullName, normalizedGender],
 			);
 			try {
 				await syncUserRoles(result.lastID, resolved.codes);
@@ -3281,11 +3488,12 @@ async function startServer() {
 	app.patch("/api/users/:id", authenticate, async (req: any, res) => {
 		if (!userCan(req.user, "iam.manage"))
 			return res.status(403).json({ error: "Access denied" });
-		const { fullName, role, username, password, roleIds } = req.body;
+		const { fullName, role, username, password, roleIds, gender } = req.body;
 		const resolved = await resolveRoleCodes(roleIds, role);
 		if ("error" in resolved)
 			return res.status(400).json({ error: resolved.error });
 		const normalizedRole = resolved.codes[0];
+		const normalizedGender = normalizeGender(gender);
 		// Không gỡ vai trò ADMIN khỏi quản trị viên cuối cùng
 		if (!resolved.codes.includes("ADMIN")) {
 			const adminRole: any = await db.get("SELECT id FROM roles WHERE code = 'ADMIN' LIMIT 1");
@@ -3301,13 +3509,13 @@ async function startServer() {
 			if (password) {
 				const hashedPassword = await bcrypt.hash(password, 10);
 				await db.run(
-					"UPDATE users SET fullName = ?, role = ?, username = ?, password = ? WHERE id = ?",
-					[fullName, normalizedRole, username, hashedPassword, req.params.id],
+					"UPDATE users SET fullName = ?, role = ?, username = ?, gender = ?, password = ? WHERE id = ?",
+					[fullName, normalizedRole, username, normalizedGender, hashedPassword, req.params.id],
 				);
 			} else {
 				await db.run(
-					"UPDATE users SET fullName = ?, role = ?, username = ? WHERE id = ?",
-					[fullName, normalizedRole, username, req.params.id],
+					"UPDATE users SET fullName = ?, role = ?, username = ?, gender = ? WHERE id = ?",
+					[fullName, normalizedRole, username, normalizedGender, req.params.id],
 				);
 			}
 			try {
@@ -3372,6 +3580,29 @@ async function startServer() {
 			res.json({ success: true, avatarUrl: avatarUrl || null });
 		} catch (err) {
 			res.status(400).json({ error: "Lỗi khi lưu ảnh đại diện" });
+		}
+	});
+
+	app.put("/api/users/me/profile", authenticate, async (req: any, res) => {
+		try {
+			const body = req.body || {};
+			const fullName = String(body.fullName || "").trim();
+			if (fullName.length < 2 || fullName.length > 150)
+				return res.status(400).json({ error: "Họ tên phải từ 2 đến 150 ký tự" });
+			const hasGender = Object.prototype.hasOwnProperty.call(body, "gender");
+			const normalizedGender = normalizeGender(body.gender);
+			if (hasGender) {
+				await db.run(
+					"UPDATE users SET fullName = ?, gender = ? WHERE id = ?",
+					[fullName, normalizedGender, req.user.id],
+				);
+			} else {
+				await db.run("UPDATE users SET fullName = ? WHERE id = ?", [fullName, req.user.id]);
+			}
+			await logAction(req.user, "Cập nhật hồ sơ", `Tài khoản ${req.user.username} đổi họ tên thành ${fullName}`);
+			res.json({ success: true, fullName, gender: normalizedGender });
+		} catch (err) {
+			res.status(400).json({ error: "Lỗi khi lưu hồ sơ" });
 		}
 	});
 
@@ -3793,6 +4024,66 @@ async function startServer() {
             AND documentDate < DATE_ADD(?, INTERVAL 1 MONTH)
           GROUP BY DATE_FORMAT(documentDate,'%Y-%m')
         ) data GROUP BY monthKey ORDER BY monthKey`, [monthStart, monthStart, monthStart, monthStart]);
+
+			const requestedPeriod = String(req.query.period || "month");
+			const period = ["week", "month", "year"].includes(requestedPeriod)
+				? requestedPeriod
+				: "month";
+			let chart: any[] = monthly;
+			if (period === "week") {
+				const weekly = await db.all(`
+          SELECT periodKey, SUM(revenue) revenue, SUM(expense) expense FROM (
+            SELECT DATE_FORMAT(orderDate,'%Y-%m-%d') periodKey, SUM(totalAmount) revenue, 0 expense
+            FROM sales_orders WHERE status='FULFILLED' AND orderDate >= DATE_SUB(CURDATE(), INTERVAL 14 DAY)
+            GROUP BY DATE_FORMAT(orderDate,'%Y-%m-%d')
+            UNION ALL
+            SELECT DATE_FORMAT(documentDate,'%Y-%m-%d') periodKey, 0 revenue, SUM(totalAmount) expense
+            FROM purchase_documents WHERE COALESCE(documentStatus, 'POSTED') = 'POSTED'
+              AND documentDate >= DATE_SUB(CURDATE(), INTERVAL 14 DAY)
+            GROUP BY DATE_FORMAT(documentDate,'%Y-%m-%d')
+          ) data GROUP BY periodKey`);
+				const byKey = new Map(
+					weekly.map((row: any) => [
+						String(row.periodKey),
+						{ revenue: Number(row.revenue || 0), expense: Number(row.expense || 0) },
+					]),
+				);
+				const today = new Date();
+				today.setHours(12, 0, 0, 0);
+				const monday = new Date(today);
+				monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+				chart = Array.from({ length: 7 }, (_, index) => {
+					const date = new Date(monday);
+					date.setDate(monday.getDate() + index);
+					const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+					const row = byKey.get(key) || { revenue: 0, expense: 0 };
+					return { monthKey: key, ...row };
+				});
+			} else if (period === "year") {
+				const yearly = await db.all(`
+          SELECT periodKey, SUM(revenue) revenue, SUM(expense) expense FROM (
+            SELECT DATE_FORMAT(orderDate,'%Y') periodKey, SUM(totalAmount) revenue, 0 expense
+            FROM sales_orders WHERE status='FULFILLED' AND orderDate >= DATE_SUB(CURDATE(), INTERVAL 4 YEAR)
+            GROUP BY DATE_FORMAT(orderDate,'%Y')
+            UNION ALL
+            SELECT DATE_FORMAT(documentDate,'%Y') periodKey, 0 revenue, SUM(totalAmount) expense
+            FROM purchase_documents WHERE COALESCE(documentStatus, 'POSTED') = 'POSTED'
+              AND documentDate >= DATE_SUB(CURDATE(), INTERVAL 4 YEAR)
+            GROUP BY DATE_FORMAT(documentDate,'%Y')
+          ) data GROUP BY periodKey`);
+				const byKey = new Map(
+					yearly.map((row: any) => [
+						String(row.periodKey),
+						{ revenue: Number(row.revenue || 0), expense: Number(row.expense || 0) },
+					]),
+				);
+				const currentYear = new Date().getFullYear();
+				chart = Array.from({ length: 5 }, (_, index) => {
+					const year = String(currentYear - (4 - index));
+					const row = byKey.get(year) || { revenue: 0, expense: 0 };
+					return { monthKey: year, ...row };
+				});
+			}
 			const customerDebts = await db.all(`
         SELECT c.id, c.code, c.name, SUM(so.totalAmount-so.paidAmount) debt
         FROM customers c JOIN sales_orders so ON so.customerId=c.id
@@ -3822,6 +4113,7 @@ async function startServer() {
 				payables: Number(payables?.payables || 0),
 				inventoryValue: Number(inventory?.inventoryValue || 0),
 				monthly,
+				chart,
 				customerDebts,
 				lowStock,
 			});

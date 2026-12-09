@@ -72,6 +72,44 @@ export const costingController = {
       data: await costingService.warehouses(),
     });
   },
+  async packagingOptions(req: Request, res: Response) {
+    res.json({
+      success: true,
+      message: "OK",
+      data: await costingService.packagingOptions(
+        typeof req.query.search === "string" ? req.query.search : undefined,
+      ),
+    });
+  },
+  async packagingSpecs(_req: Request, res: Response) {
+    res.json({
+      success: true,
+      message: "OK",
+      data: await costingService.packagingSpecs(),
+    });
+  },
+  async savePackagingSpec(req: Request, res: Response) {
+    res.json({
+      success: true,
+      message: "Đã lưu định mức bao bì",
+      data: await costingService.savePackagingSpec(
+        id(req),
+        req.body,
+        user(req),
+      ),
+    });
+  },
+  async removePackagingSpec(req: Request, res: Response) {
+    await costingService.removePackagingSpec(id(req));
+    res.json({ success: true, message: "Đã xóa định mức bao bì", data: null });
+  },
+  async productCosts(req: Request, res: Response) {
+    res.json({
+      success: true,
+      message: "OK",
+      data: await costingService.productCosts(req.query as any),
+    });
+  },
   async productionOrders(req: Request, res: Response) {
     res.json({
       success: true,

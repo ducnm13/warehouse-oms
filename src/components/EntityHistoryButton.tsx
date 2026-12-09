@@ -102,7 +102,7 @@ export function EntityHistoryModal({
 						rows.map(row => (
 							<div key={row.id} className="rounded-[14px] border border-[#e9edf7] bg-white p-4">
 								<div className="flex flex-wrap items-center justify-between gap-2">
-									<span className="erp-badge bg-[#e9e3ff] text-[#3311db]">{row.action}</span>
+									<span className="erp-badge bg-[#eff6ff] text-[#2563eb]">{row.action}</span>
 									<span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
 										{formatTime(row.createdAt)}
 									</span>

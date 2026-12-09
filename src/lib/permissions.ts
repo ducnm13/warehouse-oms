@@ -3,9 +3,9 @@ export const hasPermission = (
 	permissions: string[] | undefined,
 	permission?: string | string[],
 ) => {
-	if (!role) return true;
 	const granted = permissions || [];
 	if (granted.includes("system.admin")) return true;
+	if (!role && !granted.length) return false;
 	if (!permission) return false;
 	const list = Array.isArray(permission) ? permission : [permission];
 	return list.some(item => granted.includes(item));
@@ -55,7 +55,7 @@ export const getModuleAccess = (
 		promotions: has("promotion.view"),
 		salesReturns: has("sales.return.view"),
 		customers: has("customer.view"),
-		debt: has("debt.view"),
+		debt: has("debt.view") && !isWarehouseRole,
 		online: has("online.view"),
 		purchases: has("purchase.view"),
 		suppliers: has("purchase.view"),

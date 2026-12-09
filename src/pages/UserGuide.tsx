@@ -419,7 +419,7 @@ export default function UserGuide({ user }: { user: User | null }) {
 			<div className="erp-page-header">
 				<div>
 					<h1 className="flex items-center gap-2">
-						<BookOpen className="text-[#422afb]" size={24} />
+						<BookOpen className="text-[#3b82f6]" size={24} />
 						Hướng dẫn sử dụng
 					</h1>
 					<p>
@@ -450,7 +450,7 @@ export default function UserGuide({ user }: { user: User | null }) {
 									onChange={event => setQuery(event.target.value)}
 									placeholder="Tìm chức năng..."
 									style={{ paddingLeft: "38px" }}
-									className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 text-sm text-slate-700 outline-none transition focus:border-[#422afb] focus:bg-white"
+									className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 text-sm text-slate-700 outline-none transition focus:border-[#3b82f6] focus:bg-white"
 								/>
 							</div>
 							<p className="mt-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">
@@ -464,7 +464,7 @@ export default function UserGuide({ user }: { user: User | null }) {
 									<a
 										key={section.id}
 										href={`#${section.id}`}
-										className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-[12.5px] font-semibold text-slate-600 transition hover:bg-[#f4f7fe] hover:text-[#422afb]"
+										className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-[12.5px] font-semibold text-slate-600 transition hover:bg-[#f4f7fe] hover:text-[#3b82f6]"
 									>
 										<Icon size={15} className="shrink-0 text-[#a3aed0]" />
 										<span className="min-w-0 flex-1 truncate">
@@ -477,7 +477,7 @@ export default function UserGuide({ user }: { user: User | null }) {
 						</nav>
 						<div className="space-y-2 border-t border-slate-100 bg-slate-50/70 p-4 text-[12px] leading-relaxed text-slate-500">
 							<p className="flex items-center gap-2 font-bold text-slate-700">
-								<HelpCircle size={15} className="text-[#422afb]" /> Cần trợ
+								<HelpCircle size={15} className="text-[#3b82f6]" /> Cần trợ
 								giúp?
 							</p>
 							<p>
@@ -510,7 +510,7 @@ export default function UserGuide({ user }: { user: User | null }) {
 									className="erp-card scroll-mt-24 overflow-hidden"
 								>
 									<div className="flex items-start gap-4 border-b border-slate-100 p-5">
-										<div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#e9e3ff] text-[#422afb]">
+										<div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#eff6ff] text-[#3b82f6]">
 											<Icon size={21} />
 										</div>
 										<div className="min-w-0">

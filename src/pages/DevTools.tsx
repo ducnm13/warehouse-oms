@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	Activity,
@@ -25,6 +26,7 @@ import {
 } from "lucide-react";
 import { apiV1 } from "../lib/apiV1";
 import { confirm, prompt } from "../components/ui/confirm";
+import { Toggle } from "../components/ui/input";
 import toast from "../components/ui/toast";
 import {
 	maintenanceQueryKey,
@@ -32,6 +34,45 @@ import {
 } from "../hooks/useMaintenanceStatus";
 
 type Tab = "overview" | "database" | "scripts" | "stocktake" | "maintenance";
+
+const SECTION_TO_TAB: Record<string, Tab> = {
+	overview: "overview",
+	database: "database",
+	scripts: "scripts",
+	stocktake: "stocktake",
+	maintenance: "maintenance",
+};
+
+const SECTION_META: Record<
+	Tab,
+	{ title: string; description: string; icon: React.FC<any> }
+> = {
+	overview: {
+		title: "Tổng quan VPS",
+		description: "Giám sát CPU, RAM, ổ đĩa, PM2 và kết nối cơ sở dữ liệu.",
+		icon: Activity,
+	},
+	database: {
+		title: "Cơ sở dữ liệu",
+		description: "Xem bảng, chạy truy vấn SQL và chỉnh sửa dữ liệu trực tiếp.",
+		icon: Database,
+	},
+	scripts: {
+		title: "Script vận hành",
+		description: "Chạy script bảo trì, đồng bộ và sửa dữ liệu trên máy chủ.",
+		icon: Terminal,
+	},
+	stocktake: {
+		title: "Kiểm kê kho",
+		description: "Công cụ khôi phục, dọn dẹp và đối chiếu dữ liệu kiểm kê.",
+		icon: ClipboardList,
+	},
+	maintenance: {
+		title: "Bảo trì",
+		description: "Bật chế độ bảo trì và thông báo toàn hệ thống.",
+		icon: Wrench,
+	},
+};
 
 interface Overview {
 	generatedAt: string;
@@ -212,7 +253,7 @@ const cellText = (value: any) => {
 };
 
 const RateBar = ({ percent, tone = "primary" }: { percent: number; tone?: "primary" | "warning" | "danger" }) => {
-	const color = tone === "danger" ? "#ee5d50" : tone === "warning" ? "#ffb547" : "#422afb";
+	const color = tone === "danger" ? "#ee5d50" : tone === "warning" ? "#ffb547" : "#3b82f6";
 	return (
 		<div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#eef2fb]">
 			<div className="h-full rounded-full transition-all" style={{ width: `${Math.min(100, Math.max(0, percent))}%`, background: color }} />
@@ -228,7 +269,10 @@ const InfoRow = ({ label, value }: { label: string; value: React.ReactNode }) =>
 );
 
 const DevTools = () => {
-	const [tab, setTab] = useState<Tab>("overview");
+	const { section } = useParams<{ section?: string }>();
+	const tab: Tab = SECTION_TO_TAB[section || ""] || "overview";
+	const meta = SECTION_META[tab];
+	const MetaIcon = meta.icon;
 	const [tableSearch, setTableSearch] = useState("");
 	const [sql, setSql] = useState("SELECT * FROM `inventory_ledger` ORDER BY id DESC LIMIT 50;");
 	const [queryResult, setQueryResult] = useState<QueryResult | null>(null);
@@ -262,7 +306,7 @@ const DevTools = () => {
 	const overview = useQuery({
 		queryKey: ["devtools-overview"],
 		queryFn: () => apiV1<Overview>("/api/v1/devtools/overview"),
-		enabled: allowed,
+		enabled: allowed && tab === "overview",
 		refetchInterval: tab === "overview" ? 10_000 : false,
 	});
 	const tables = useQuery({
@@ -584,7 +628,7 @@ const DevTools = () => {
 		<div className="erp-card flex min-h-[420px] flex-col overflow-hidden">
 			<div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e9edf7] px-4 py-3">
 				<h2 className="flex items-center gap-2 text-[14px] font-bold text-[#1b2559]">
-					<Terminal size={17} className="text-[#422afb]" /> Kết quả
+					<Terminal size={17} className="text-[#3b82f6]" /> Kết quả
 				</h2>
 				{scriptResult ? (
 					<div className="flex flex-wrap items-center gap-2 text-[11.5px]">
@@ -631,45 +675,35 @@ const DevTools = () => {
 	const data = overview.data?.data;
 	const memoryPercent = data ? (data.host.usedMemoryBytes / Math.max(1, data.host.totalMemoryBytes)) * 100 : 0;
 	const filteredTables = (tables.data?.data || []).filter(table => table.name.toLowerCase().includes(tableSearch.trim().toLowerCase()));
+	const refreshCurrent = () => {
+		if (tab === "overview") void overview.refetch();
+		else if (tab === "database") void tables.refetch();
+		else if (tab === "scripts" || tab === "stocktake") void scripts.refetch();
+	};
+	const isRefreshing =
+		overview.isFetching || tables.isFetching || scripts.isFetching;
 
 	return (
 		<div className="erp-page">
 			<div className="erp-page-header">
 				<div>
-					<h1>Developer Tools</h1>
-					<p>CSDL, script vận hành và giám sát máy chủ — chỉ dành cho quản trị viên.</p>
+					<p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#a3aed0]">
+						Developer Tools
+					</p>
+					<h1 className="mt-1 flex items-center gap-2">
+						<MetaIcon size={22} className="text-[#3b82f6]" /> {meta.title}
+					</h1>
+					<p>{meta.description}</p>
 				</div>
 				<div className="flex flex-wrap items-center gap-2">
-					{data ? <span className="erp-badge bg-[#e9e3ff] text-[#3311db]">{data.process.env}</span> : null}
-					<button className="erp-btn" onClick={() => overview.refetch()} disabled={overview.isFetching}>
-						{overview.isFetching ? <Loader2 className="animate-spin" size={15} /> : <RefreshCw size={15} />}
-						Làm mới
-					</button>
-				</div>
-			</div>
-
-			<div className="flex flex-wrap gap-1 border-b border-[#e9edf7]">
-				{[
-					{ id: "overview" as Tab, label: "Tổng quan VPS", icon: Activity },
-					{ id: "database" as Tab, label: "Cơ sở dữ liệu", icon: Database },
-					{ id: "scripts" as Tab, label: "Script", icon: Terminal },
-					{ id: "stocktake" as Tab, label: "Kiểm kê kho", icon: ClipboardList },
-					{ id: "maintenance" as Tab, label: "Bảo trì", icon: Wrench },
-				].map(item => {
-					const active = tab === item.id;
-					return (
-						<button
-							key={item.id}
-							onClick={() => setTab(item.id)}
-							className={`-mb-px flex items-center gap-2 border-b-2 px-4 py-2.5 text-[13px] font-semibold transition-colors ${
-								active ? "border-[#422afb] text-[#422afb]" : "border-transparent text-[#a3aed0] hover:text-[#2b3674]"
-							}`}
-						>
-							<item.icon size={16} />
-							{item.label}
+					{tab === "overview" && data ? <span className="erp-badge bg-[#eff6ff] text-[#2563eb]">{data.process.env}</span> : null}
+					{tab !== "maintenance" ? (
+						<button className="erp-btn" onClick={refreshCurrent} disabled={isRefreshing}>
+							{isRefreshing ? <Loader2 className="animate-spin" size={15} /> : <RefreshCw size={15} />}
+							Làm mới
 						</button>
-					);
-				})}
+					) : null}
+				</div>
 			</div>
 
 			{tab === "overview" ? (
@@ -688,7 +722,7 @@ const DevTools = () => {
 										<p className="text-[12px] font-medium text-[#a3aed0]">CPU</p>
 										<p className="mt-1 text-[22px] font-bold text-[#1b2559]">{data.host.cpuCount} nhân</p>
 									</div>
-									<span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#e9e3ff] text-[#422afb]">
+									<span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#eff6ff] text-[#3b82f6]">
 										<Cpu size={20} />
 									</span>
 								</div>
@@ -744,7 +778,7 @@ const DevTools = () => {
 										<p className="text-[12px] font-medium text-[#a3aed0]">CSDL</p>
 										<p className="mt-1 text-[22px] font-bold text-[#1b2559]">{formatBytes(data.database.sizeBytes)}</p>
 									</div>
-									<span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#e9e3ff] text-[#422afb]">
+									<span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#eff6ff] text-[#3b82f6]">
 										<Database size={20} />
 									</span>
 								</div>
@@ -758,7 +792,7 @@ const DevTools = () => {
 						<div className="grid gap-4 lg:grid-cols-2">
 							<div className="erp-card p-5">
 								<h2 className="mb-3 flex items-center gap-2 text-[14px] font-bold text-[#1b2559]">
-									<Server size={17} className="text-[#422afb]" /> Máy chủ
+									<Server size={17} className="text-[#3b82f6]" /> Máy chủ
 								</h2>
 								<InfoRow label="Hostname" value={data.host.hostname} />
 								<InfoRow label="Hệ điều hành" value={`${data.host.osType} ${data.host.osRelease} (${data.host.arch})`} />
@@ -785,7 +819,7 @@ const DevTools = () => {
 							<div className="erp-card overflow-hidden">
 								<div className="flex items-center justify-between border-b border-[#e9edf7] px-5 py-3">
 									<h2 className="flex items-center gap-2 text-[14px] font-bold text-[#1b2559]">
-										<Activity size={17} className="text-[#422afb]" /> PM2
+										<Activity size={17} className="text-[#3b82f6]" /> PM2
 									</h2>
 									<span className="text-[11.5px] text-[#a3aed0]">Cập nhật mỗi 10 giây</span>
 								</div>
@@ -833,7 +867,7 @@ const DevTools = () => {
 
 						<div className="erp-card p-5">
 							<h2 className="mb-3 flex items-center gap-2 text-[14px] font-bold text-[#1b2559]">
-								<Database size={17} className="text-[#422afb]" /> Kết nối CSDL
+								<Database size={17} className="text-[#3b82f6]" /> Kết nối CSDL
 							</h2>
 							<div className="grid gap-x-8 sm:grid-cols-2">
 								<InfoRow label="Máy chủ" value={`${data.database.host}:${data.database.port}`} />
@@ -899,7 +933,7 @@ const DevTools = () => {
 							<div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e9edf7] px-4 py-3">
 								<div>
 									<h2 className="flex items-center gap-2 text-[14px] font-bold text-[#1b2559]">
-										<Terminal size={17} className="text-[#422afb]" /> SQL Console
+										<Terminal size={17} className="text-[#3b82f6]" /> SQL Console
 									</h2>
 									<p className="text-[11.5px] text-[#a3aed0]">SELECT / SHOW / DESCRIBE / EXPLAIN và INSERT / UPDATE / DELETE / REPLACE · nhiều câu lệnh cách nhau bởi dấu ; · tối đa 1.000 dòng</p>
 								</div>
@@ -942,7 +976,7 @@ const DevTools = () => {
 								</div>
 								{tableView ? (
 									<div className="flex flex-wrap items-center gap-2 text-[11.5px] text-[#a3aed0]">
-										<span className="erp-badge bg-[#e9e3ff] text-[#3311db]">{tableView.rows.length.toLocaleString("vi-VN")} dòng</span>
+										<span className="erp-badge bg-[#eff6ff] text-[#2563eb]">{tableView.rows.length.toLocaleString("vi-VN")} dòng</span>
 										{editedRowIndexes.length ? (
 											<span className="text-[#b45309]">{editedRowIndexes.length} dòng đã sửa</span>
 										) : null}
@@ -958,7 +992,7 @@ const DevTools = () => {
 								) : queryResult ? (
 									<div className="flex flex-wrap items-center gap-2 text-[11.5px] text-[#a3aed0]">
 										{queryResult.rows.length ? (
-											<span className="erp-badge bg-[#e9e3ff] text-[#3311db]">{queryResult.rowCount.toLocaleString("vi-VN")} dòng</span>
+											<span className="erp-badge bg-[#eff6ff] text-[#2563eb]">{queryResult.rowCount.toLocaleString("vi-VN")} dòng</span>
 										) : (
 											<span className="erp-badge bg-[#e6f8f3] text-[#059669]">{queryResult.affectedRows ?? 0} dòng bị ảnh hưởng</span>
 										)}
@@ -984,7 +1018,7 @@ const DevTools = () => {
 													{tableView.columns.map(column => (
 														<th key={column.name}>
 															{column.name}
-															{column.primaryKey ? <span className="ml-1 text-[#422afb]">*</span> : null}
+															{column.primaryKey ? <span className="ml-1 text-[#3b82f6]">*</span> : null}
 														</th>
 													))}
 													<th className="w-10"></th>
@@ -1148,7 +1182,7 @@ const DevTools = () => {
 						<div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e9edf7] px-4 py-3">
 							<div>
 								<h2 className="flex items-center gap-2 text-[14px] font-bold text-[#1b2559]">
-									<Database size={17} className="text-[#422afb]" /> Sao lưu & khôi phục
+									<Database size={17} className="text-[#3b82f6]" /> Sao lưu & khôi phục
 								</h2>
 								<p className="text-[11.5px] text-[#a3aed0]">
 									Script xóa chứng từ tự động sao lưu trước khi chạy. Có thể khôi phục từ danh sách bên dưới.
@@ -1222,7 +1256,7 @@ const DevTools = () => {
 				<div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
 					<div className="erp-card p-5">
 						<div className="mb-4 flex items-center gap-2">
-							<Wrench size={18} className="text-[#422afb]" />
+							<Wrench size={18} className="text-[#3b82f6]" />
 							<div>
 								<h2 className="text-[14px] font-bold text-[#1b2559]">Chế độ bảo trì</h2>
 								<p className="text-[11.5px] text-[#a3aed0]">
@@ -1240,20 +1274,25 @@ const DevTools = () => {
 							</div>
 						) : (
 							<div className="space-y-4">
-								<label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[#e9edf7] p-4">
-									<input
-										type="checkbox"
-										className="mt-0.5 h-4 w-4 accent-[#422afb]"
-										checked={maintenanceEnabled}
-										onChange={event => setMaintenanceEnabled(event.target.checked)}
-									/>
-									<span>
-										<b className="block text-[13px] text-[#1b2559]">Bật chế độ bảo trì</b>
+								<div className="flex items-center justify-between gap-4 rounded-2xl border border-[#e9edf7] p-4">
+									<div>
+										<b className="block text-[13px] text-[#1b2559]">
+											Bật chế độ bảo trì
+										</b>
 										<span className="text-[12px] text-[#707eae]">
 											Người dùng sẽ không thể sử dụng các chức năng cho đến khi tắt chế độ này.
 										</span>
-									</span>
-								</label>
+									</div>
+									<Toggle
+										checked={maintenanceEnabled}
+										onChange={setMaintenanceEnabled}
+										label={
+											<span className="text-[12px] font-semibold text-[#4b5563]">
+												{maintenanceEnabled ? "Bật" : "Tắt"}
+											</span>
+										}
+									/>
+								</div>
 								<label className="block text-[13px] font-semibold text-[#707eae]">
 									<span className="mb-1 block">Thông báo hiển thị</span>
 									<textarea

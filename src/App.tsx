@@ -10,11 +10,9 @@ import Stocktake from "./pages/Stocktake";
 import Production from './pages/Production';
 import ProductionManagement from './pages/ProductionManagement';
 import Assembly from './pages/Assembly';
-import Users from './pages/Users';
-import Roles from './pages/Roles';
+import AdminUsers from './pages/AdminUsers';
 import ChatBox from './pages/ChatBox';
 import UserGuide from './pages/UserGuide';
-import ChatWidget from './components/ChatWidget';
 import { ConfirmProvider } from './components/ui/confirm';
 import Customers from './pages/Customers';
 import OnlineOrders from './pages/OnlineOrders';
@@ -65,6 +63,7 @@ import { MaintenancePage, NotFoundPage, ServerErrorPage } from './pages/ErrorPag
 import { User } from './types';
 import { useRealtimeSync } from './hooks/useRealtimeSync';
 import { useMaintenanceStatus } from './hooks/useMaintenanceStatus';
+import { useDevToolsAccess } from './hooks/useDevToolsAccess';
 
 interface AuthContextType {
   user: User | null;
@@ -132,6 +131,13 @@ const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   const logout = () => {
+    const currentToken = localStorage.getItem('token');
+    if (currentToken) {
+      void fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${currentToken}` },
+      }).catch(() => undefined);
+    }
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     localStorage.removeItem('refreshToken');
@@ -169,12 +175,19 @@ const AppRoutes = () => {
   const location = useLocation();
   useRealtimeSync(Boolean(token && user));
   const maintenance = useMaintenanceStatus();
-  const maintenanceBypass =
-    location.pathname === '/dev-tools' || location.pathname === '/login';
   const canOpenDevTools = Boolean(
     user?.permissions?.includes('devtools.use') ||
       user?.permissions?.includes('system.admin'),
   );
+  const devToolsAccess = useDevToolsAccess(canOpenDevTools);
+  // Tài khoản được phép dùng Dev Tools (VD: ducnm) được bỏ qua màn bảo trì
+  // để vào kiểm tra toàn bộ nghiệp vụ trong lúc hệ thống đang bảo trì.
+  const isMaintenanceTester = devToolsAccess.data?.data.allowed === true;
+  const maintenanceBypass =
+    location.pathname.startsWith('/dev-tools') ||
+    location.pathname === '/login' ||
+    isMaintenanceTester ||
+    (canOpenDevTools && devToolsAccess.isLoading);
 
   if (maintenance.data?.data.enabled && !maintenanceBypass) {
     return (
@@ -188,7 +201,6 @@ const AppRoutes = () => {
 	return (
 		<>
 			<AppToaster />
-			<ChatWidget visible={!!token && !!user} />
 			<ConfirmProvider>
 			<Routes>
           <Route path="/login" element={<LoginPage />} />
@@ -241,14 +253,15 @@ const AppRoutes = () => {
           <Route path="/price-books" element={<MoneyReportGuard><PriceBooks /></MoneyReportGuard>} />
           <Route path="/warehouses" element={<WarehousesManager />} />
           <Route path="/opening-inventory" element={<MoneyReportGuard><OpeningInventory /></MoneyReportGuard>} />
-          <Route path="/users" element={<Users />} />
-          <Route path="/roles" element={<Roles />} />
+          <Route path="/users" element={<AdminUsers />} />
+          <Route path="/roles" element={<Navigate to="/users" replace />} />
           <Route path="/chat" element={<ChatBox />} />
           <Route path="/user-guide" element={<UserGuide user={user} />} />
           <Route path="/company-settings" element={<CompanySettings />} />
           <Route path="/audit-logs" element={<AuditLogs />} />
           <Route path="/technical-incidents" element={<TechnicalIncidents />} />
-          <Route path="/dev-tools" element={<DevTools />} />
+          <Route path="/dev-tools" element={<Navigate to="/dev-tools/overview" replace />} />
+          <Route path="/dev-tools/:section" element={<DevTools />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/error-404" element={<NotFoundPage onHome={() => navigate('/dashboard')} onBack={() => navigate('/dashboard')} />} />
           <Route path="/error-500" element={<ServerErrorPage onHome={() => navigate('/dashboard')} onBack={() => navigate('/dashboard')} />} />

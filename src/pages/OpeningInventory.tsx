@@ -1,3 +1,4 @@
+import Combobox from "../components/Combobox";
 import React, { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -35,6 +36,7 @@ import type { Warehouse } from "../types";
 import { useMultiEscapeKey } from "../hooks/useEscapeKey";
 import { DateInput } from "../components/DateRangeCalendar";
 import ListToolbar from "../components/ListToolbar";
+import TablePagination from "../components/TablePagination";
 import type { FilterField, FilterValues } from "../components/FilterDrawer";
 import { exportExcelFile } from "../lib/excelExport";
 
@@ -728,7 +730,7 @@ export default function OpeningInventory() {
 						</div>
 					}
 					extra={
-						<select
+						<Combobox
 							value={warehouseFilter}
 							onChange={e => {
 								setWarehouseFilter(e.target.value);
@@ -741,7 +743,7 @@ export default function OpeningInventory() {
 									{w.name}
 								</option>
 							))}
-						</select>
+						</Combobox>
 					}
 				/>
 
@@ -774,7 +776,7 @@ export default function OpeningInventory() {
 									<tr key={doc.id}>
 										<td>
 											<button
-												className="font-semibold text-[#422afb] hover:underline"
+												className="font-semibold text-[#3b82f6] hover:underline"
 												onClick={() => setViewDoc(doc)}
 											>
 												{doc.code}
@@ -827,27 +829,13 @@ export default function OpeningInventory() {
 					</div>
 				)}
 
-				{meta && meta.totalPages > 1 && (
-					<div className="erp-pagination">
-						<button
-							className="erp-btn"
-							disabled={page <= 1}
-							onClick={() => setPage(p => p - 1)}
-						>
-							Trước
-						</button>
-						<span>
-							Trang {page}/{meta.totalPages}
-						</span>
-						<button
-							className="erp-btn"
-							disabled={page >= meta.totalPages}
-							onClick={() => setPage(p => p + 1)}
-						>
-							Sau
-						</button>
-					</div>
-				)}
+				<TablePagination
+					total={Number(meta?.total || 0)}
+					page={page}
+					pageSize={Number(meta?.limit || 20)}
+					onPageChange={setPage}
+					itemLabel="phiếu"
+				/>
 			</div>
 
 			{/* ── View modal ── */}
@@ -1097,7 +1085,7 @@ export default function OpeningInventory() {
 									</label>
 									<label>
 										Kho
-										<select
+										<Combobox
 											required
 											disabled={editing?.status === "POSTED"}
 											value={form.warehouseId}
@@ -1114,7 +1102,7 @@ export default function OpeningInventory() {
 													{w.name}
 												</option>
 											))}
-										</select>
+										</Combobox>
 									</label>
 									<label>
 										Ghi chú

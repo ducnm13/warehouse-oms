@@ -1,3 +1,4 @@
+import Combobox from "../components/Combobox";
 import React, { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -37,6 +38,8 @@ import type {
 	DebtPaymentV1,
 } from "../types";
 import ListToolbar from "../components/ListToolbar";
+import TablePagination from "../components/TablePagination";
+import { useClientPagination } from "../hooks/useClientPagination";
 import type { FilterField, FilterValues } from "../components/FilterDrawer";
 import { exportExcelFile } from "../lib/excelExport";
 import { useMultiEscapeKey } from "../hooks/useEscapeKey";
@@ -385,6 +388,8 @@ export default function Debt() {
 	const visiblePaymentRows = paymentRows.filter(row =>
 		inDateRange(row.paymentDate),
 	);
+	const agingPagination = useClientPagination(visibleAgingRows);
+	const paymentPagination = useClientPagination(visiblePaymentRows);
 	const exportDebtList = () => {
 		if (view === "receipts" || view === "vouchers") {
 			return exportExcelFile(
@@ -592,7 +597,7 @@ export default function Debt() {
 											</td>
 										</tr>
 									)}
-									{visibleAgingRows.map(row => (
+									{agingPagination.pagedRows.map(row => (
 										<tr key={row.documentId}>
 											<td>
 												<b>{row.documentCode}</b>
@@ -621,6 +626,14 @@ export default function Debt() {
 								</tbody>
 							</table>
 						</div>
+						<TablePagination
+							total={visibleAgingRows.length}
+							page={agingPagination.page}
+							pageSize={agingPagination.pageSize}
+							onPageChange={agingPagination.setPage}
+							onPageSizeChange={agingPagination.setPageSize}
+							itemLabel="chứng từ"
+						/>
 					</div>
 				</>
 			)}
@@ -668,14 +681,14 @@ export default function Debt() {
 										</td>
 									</tr>
 								)}
-								{visiblePaymentRows.map(document => {
+								{paymentPagination.pagedRows.map(document => {
 									const canManage =
 										document.kind === "RECEIPT" ? canReceive : canPay;
 									return (
 										<tr key={document.id}>
 											<td>
 												<button
-													className="font-bold text-[#422afb] hover:underline"
+													className="font-bold text-[#3b82f6] hover:underline"
 													onClick={() => setSelected(document)}
 												>
 													{document.code}
@@ -749,6 +762,14 @@ export default function Debt() {
 							</tbody>
 						</table>
 					</div>
+					<TablePagination
+						total={visiblePaymentRows.length}
+						page={paymentPagination.page}
+						pageSize={paymentPagination.pageSize}
+						onPageChange={paymentPagination.setPage}
+						onPageSizeChange={paymentPagination.setPageSize}
+						itemLabel="phiếu"
+					/>
 				</div>
 			)}
 			{open && (
@@ -786,7 +807,7 @@ export default function Debt() {
 									</label>
 									<label>
 										Đối tác
-										<select
+										<Combobox
 											required
 											value={partnerId}
 											onChange={event => {
@@ -800,18 +821,18 @@ export default function Debt() {
 													{partner.code} - {partner.name}
 												</option>
 											))}
-										</select>
+										</Combobox>
 									</label>
 									<label>
 										Phương thức
-										<select
+										<Combobox
 											value={method}
 											onChange={event => setMethod(event.target.value as any)}
 										>
 											<option value="CASH">Tiền mặt</option>
 											<option value="BANK">Chuyển khoản</option>
 											<option value="OTHER">Khác</option>
-										</select>
+										</Combobox>
 									</label>
 									<label>
 										Tổng phiếu

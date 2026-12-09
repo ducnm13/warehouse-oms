@@ -1,3 +1,4 @@
+import Combobox from "../components/Combobox";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Eye, Plus, Printer, Search, Trash2, Undo2 } from "lucide-react";
@@ -36,6 +37,8 @@ import type {
 	Warehouse,
 } from "../types";
 import { useCanViewMoney } from "../hooks/useCanViewMoney";
+import TablePagination from "../components/TablePagination";
+import { useClientPagination } from "../hooks/useClientPagination";
 
 type Tab = "ASSEMBLY" | "DISASSEMBLY";
 interface OrderLine {
@@ -792,6 +795,7 @@ export default function Assembly({ user }: { user: User }) {
 			.toLowerCase();
 		return haystack.includes(keyword);
 	});
+	const pagination = useClientPagination(visibleRows);
 	const selectedIsAssembly =
 		!!selected?.componentWarehouseId || !!selected?.outputWarehouseId;
 	const selectedSourceWarehouse =
@@ -917,11 +921,11 @@ export default function Assembly({ user }: { user: User }) {
 								</td>
 							</tr>
 						)}
-						{visibleRows.map((row: any) => (
+						{pagination.pagedRows.map((row: any) => (
 							<tr key={row.id}>
 								<td>
 									<button
-										className="font-bold text-[#422afb] hover:underline"
+										className="font-bold text-[#3b82f6] hover:underline"
 										onClick={() => viewOrder(row)}
 									>
 										{row.code}
@@ -999,6 +1003,14 @@ export default function Assembly({ user }: { user: User }) {
 						))}
 					</tbody>
 				</table>
+				<TablePagination
+					total={visibleRows.length}
+					page={pagination.page}
+					pageSize={pagination.pageSize}
+					onPageChange={pagination.setPage}
+					onPageSizeChange={pagination.setPageSize}
+					itemLabel="lệnh"
+				/>
 			</div>
 
 			<RightDrawer
@@ -1525,7 +1537,7 @@ export default function Assembly({ user }: { user: User }) {
 						<div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
 							<div className="rounded bg-slate-50 p-3">
 								<small>Kho xuất/nhập</small>
-								<select
+								<Combobox
 									className="mt-1"
 									value={voucherDraft.warehouseId}
 									onChange={e =>
@@ -1542,7 +1554,7 @@ export default function Assembly({ user }: { user: User }) {
 											{w.name}
 										</option>
 									))}
-								</select>
+								</Combobox>
 							</div>
 							<div className="rounded bg-slate-50 p-3">
 								<small>Ngày thực hiện</small>

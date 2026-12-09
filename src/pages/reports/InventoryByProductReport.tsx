@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Search } from "lucide-react";
 import ReportPeriodFilter from "../../components/ReportPeriodFilter";
+import TablePagination from "../../components/TablePagination";
+import { useClientPagination } from "../../hooks/useClientPagination";
 import { apiV1 } from "../../lib/apiV1";
 import type { InventoryByProductReportV1 } from "../../types";
 import {
@@ -43,6 +45,7 @@ export default function InventoryByProductReport() {
 	});
 	const data = query.data?.data;
 	const rows = data?.rows || [];
+	const pagination = useClientPagination(rows);
 	const summary = data?.summary;
 	const exportExcel = useReportExport();
 	const onExport = () =>
@@ -158,12 +161,12 @@ export default function InventoryByProductReport() {
 							error={query.isError ? (query.error as Error).message : null}
 							empty={!rows.length}
 						>
-							{rows.map(row => (
+							{pagination.pagedRows.map(row => (
 								<tr key={row.packagingId}>
 									<td>
 										<button
 											type="button"
-											className="font-bold text-[#422afb] hover:underline"
+											className="font-bold text-[#3b82f6] hover:underline"
 											title="Mở sổ chi tiết vật tư"
 											onClick={() =>
 												navigate(
@@ -206,6 +209,7 @@ export default function InventoryByProductReport() {
 						</TableState>
 					</table>
 				</div>
+				<TablePagination total={rows.length} page={pagination.page} pageSize={pagination.pageSize} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} itemLabel="dòng" />
 			</ReportCard>
 		</ReportShell>
 	);

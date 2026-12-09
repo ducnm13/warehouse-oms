@@ -1,3 +1,4 @@
+import Combobox from "../components/Combobox";
 import React, { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -37,6 +38,7 @@ import type {
 	WarehouseTransferV1,
 } from "../types";
 import ListToolbar from "../components/ListToolbar";
+import TablePagination from "../components/TablePagination";
 import DetailOptionsMenu from "../components/DetailOptionsMenu";
 import { EntityHistoryButton } from "../components/EntityHistoryButton";
 import type { FilterField, FilterValues } from "../components/FilterDrawer";
@@ -559,7 +561,7 @@ export default function WarehouseTransfers() {
 					}
 					// extra={
 					// 	<>
-					// 		<select
+					// 		<Combobox
 					// 			value={fromFilter}
 					// 			onChange={event => {
 					// 				setFromFilter(+event.target.value);
@@ -572,8 +574,8 @@ export default function WarehouseTransfers() {
 					// 					{warehouse.name}
 					// 				</option>
 					// 			))}
-					// 		</select>
-					// 		<select
+					// 		</Combobox>
+					// 		<Combobox
 					// 			value={toFilter}
 					// 			onChange={event => {
 					// 				setToFilter(+event.target.value);
@@ -586,7 +588,7 @@ export default function WarehouseTransfers() {
 					// 					{warehouse.name}
 					// 				</option>
 					// 			))}
-					// 		</select>
+					// 		</Combobox>
 					// 	</>
 					// }
 				/>
@@ -623,7 +625,7 @@ export default function WarehouseTransfers() {
 											<td>
 												<button
 													type="button"
-													className="font-bold text-[#422afb]"
+													className="font-bold text-[#3b82f6]"
 													onClick={() => setSelected(document)}
 												>
 													{document.code}
@@ -753,25 +755,13 @@ export default function WarehouseTransfers() {
 						</tbody>
 					</table>
 				</div>
-				<div className="erp-pagination">
-					<button
-						className="erp-btn"
-						disabled={page <= 1}
-						onClick={() => setPage(value => value - 1)}
-					>
-						Trước
-					</button>
-					<span>
-						Trang {page}/{Math.max(1, Number(meta?.totalPages || 1))}
-					</span>
-					<button
-						className="erp-btn"
-						disabled={page >= Number(meta?.totalPages || 1)}
-						onClick={() => setPage(value => value + 1)}
-					>
-						Sau
-					</button>
-				</div>
+				<TablePagination
+					total={Number(meta?.total || 0)}
+					page={page}
+					pageSize={Number(meta?.limit || 20)}
+					onPageChange={setPage}
+					itemLabel="phiếu"
+				/>
 			</div>
 			{open && (
 				<div className="erp-modal-backdrop">
@@ -809,7 +799,7 @@ export default function WarehouseTransfers() {
 									</label>
 									<label>
 										Kho nguồn
-										<select
+										<Combobox
 											required
 											value={form.fromWarehouseId}
 											onChange={event =>
@@ -825,11 +815,11 @@ export default function WarehouseTransfers() {
 													{warehouse.name}
 												</option>
 											))}
-										</select>
+										</Combobox>
 									</label>
 									<label>
 										Kho đích
-										<select
+										<Combobox
 											required
 											value={form.toWarehouseId}
 											onChange={event =>
@@ -842,7 +832,7 @@ export default function WarehouseTransfers() {
 													{warehouse.name}
 												</option>
 											))}
-										</select>
+										</Combobox>
 									</label>
 								</div>
 								{form.fromWarehouseId === form.toWarehouseId &&

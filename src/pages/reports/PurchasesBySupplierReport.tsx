@@ -1,7 +1,10 @@
+import Combobox from "../../components/Combobox";
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import ReportPeriodFilter from "../../components/ReportPeriodFilter";
+import TablePagination from "../../components/TablePagination";
+import { useClientPagination } from "../../hooks/useClientPagination";
 import { apiV1 } from "../../lib/apiV1";
 import type { PurchaseBySupplierReportV1 } from "../../types";
 import {
@@ -36,6 +39,7 @@ export default function PurchasesBySupplierReport() {
 	});
 	const data = query.data?.data;
 	const rows = data?.rows || [];
+	const pagination = useClientPagination(rows);
 	const summary = data?.summary;
 	const exportExcel = useReportExport();
 	const onExport = () =>
@@ -58,12 +62,12 @@ export default function PurchasesBySupplierReport() {
 				</div>
 				<label>
 					Nhà cung cấp
-					<select value={supplierId} onChange={e => setSupplierId(Number(e.target.value))}>
+					<Combobox value={supplierId} onChange={e => setSupplierId(Number(e.target.value))}>
 						<option value={0}>Tất cả nhà cung cấp</option>
 						{(refs.data?.suppliers || []).map(supplier => (
 							<option key={supplier.id} value={supplier.id}>{supplier.name}</option>
 						))}
-					</select>
+					</Combobox>
 				</label>
 				<label>
 					Tìm kiếm
@@ -97,7 +101,7 @@ export default function PurchasesBySupplierReport() {
 							</tr>
 						</thead>
 						<TableState colSpan={8} loading={query.isLoading} error={query.isError ? (query.error as Error).message : null} empty={!rows.length}>
-							{rows.map(row => (
+							{pagination.pagedRows.map(row => (
 								<tr key={row.supplierId}>
 									<td><b>{row.supplierCode || "-"}</b></td>
 									<td>{row.supplierName}</td>
@@ -112,6 +116,7 @@ export default function PurchasesBySupplierReport() {
 						</TableState>
 					</table>
 				</div>
+				<TablePagination total={rows.length} page={pagination.page} pageSize={pagination.pageSize} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} itemLabel="dòng" />
 			</ReportCard>
 		</ReportShell>
 	);

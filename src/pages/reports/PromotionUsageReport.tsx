@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import ReportPeriodFilter from "../../components/ReportPeriodFilter";
+import TablePagination from "../../components/TablePagination";
+import { useClientPagination } from "../../hooks/useClientPagination";
 import { apiV1 } from "../../lib/apiV1";
 import {
 	ExportButton,
@@ -43,6 +45,7 @@ export default function PromotionUsageReport() {
 	});
 	const data = query.data?.data;
 	const rows = data?.rows || [];
+	const pagination = useClientPagination(rows);
 	const summary = data?.summary;
 	const exportExcel = useReportExport();
 	const onExport = () =>
@@ -85,7 +88,7 @@ export default function PromotionUsageReport() {
 							</tr>
 						</thead>
 						<TableState colSpan={6} loading={query.isLoading} error={query.isError ? (query.error as Error).message : null} empty={!rows.length}>
-							{rows.map(row => (
+							{pagination.pagedRows.map(row => (
 								<tr key={`${row.programId}-${row.packagingId}`}>
 									<td><b>{row.programCode}</b></td>
 									<td>{row.programName}</td>
@@ -98,6 +101,7 @@ export default function PromotionUsageReport() {
 						</TableState>
 					</table>
 				</div>
+				<TablePagination total={rows.length} page={pagination.page} pageSize={pagination.pageSize} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} itemLabel="dòng" />
 			</ReportCard>
 		</ReportShell>
 	);

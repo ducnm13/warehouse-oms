@@ -1,3 +1,4 @@
+import Combobox from "../Combobox";
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import ExcelJS from "exceljs";
@@ -326,7 +327,7 @@ export function WarehouseSelect({
 	return (
 		<label>
 			Kho
-			<select
+			<Combobox
 				value={value}
 				onChange={event => onChange(Number(event.target.value))}
 			>
@@ -336,7 +337,7 @@ export function WarehouseSelect({
 						{warehouse.name}
 					</option>
 				))}
-			</select>
+			</Combobox>
 		</label>
 	);
 }

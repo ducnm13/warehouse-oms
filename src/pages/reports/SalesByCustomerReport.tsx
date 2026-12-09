@@ -1,9 +1,12 @@
+import Combobox from "../../components/Combobox";
 import React, { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Copy } from "lucide-react";
 import ReportPeriodFilter from "../../components/ReportPeriodFilter";
 import SearchableSelect from "../../components/SearchableSelect";
 import RightDrawer from "../../components/RightDrawer";
+import TablePagination from "../../components/TablePagination";
+import { useClientPagination } from "../../hooks/useClientPagination";
 import { apiV1 } from "../../lib/apiV1";
 import {
 	copyRowsToClipboard,
@@ -120,6 +123,7 @@ export default function SalesByCustomerReport() {
 	);
 	const data = query.data?.data;
 	const rows = data?.rows || [];
+	const pagination = useClientPagination(rows);
 	const summary = data?.summary;
 	const detail = detailQuery.data?.data;
 	const detailRows = detail?.rows || [];
@@ -197,7 +201,7 @@ export default function SalesByCustomerReport() {
 				/>
 				<label>
 					Nhóm khách hàng
-					<select
+					<Combobox
 						value={groupId}
 						onChange={e => setGroupId(Number(e.target.value))}
 					>
@@ -207,7 +211,7 @@ export default function SalesByCustomerReport() {
 								{group.name}
 							</option>
 						))}
-					</select>
+					</Combobox>
 				</label>
 				<label>
 					Khách hàng
@@ -252,13 +256,13 @@ export default function SalesByCustomerReport() {
 							error={query.isError ? (query.error as Error).message : null}
 							empty={!rows.length}
 						>
-							{rows.map(row => (
+							{pagination.pagedRows.map(row => (
 								<tr key={row.customerId}>
 									<td>
 										<button
 											type="button"
 											title="Xem danh sách hàng hóa đã bán"
-											className="font-bold text-[#422afb] hover:underline"
+											className="font-bold text-[#3b82f6] hover:underline"
 											onClick={() => setCustomerDetail(row)}
 										>
 											{row.customerCode || "-"}
@@ -281,6 +285,7 @@ export default function SalesByCustomerReport() {
 						</TableState>
 					</table>
 				</div>
+				<TablePagination total={rows.length} page={pagination.page} pageSize={pagination.pageSize} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} itemLabel="dòng" />
 			</ReportCard>
 
 			<RightDrawer

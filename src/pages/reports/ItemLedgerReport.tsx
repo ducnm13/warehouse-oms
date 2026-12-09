@@ -4,6 +4,8 @@ import { useSearchParams } from "react-router-dom";
 import ReportPeriodFilter from "../../components/ReportPeriodFilter";
 import SearchableSelect from "../../components/SearchableSelect";
 import RightDrawer from "../../components/RightDrawer";
+import TablePagination from "../../components/TablePagination";
+import { useClientPagination } from "../../hooks/useClientPagination";
 import { apiV1, legacyApi } from "../../lib/apiV1";
 import { useCanViewMoney } from "../../hooks/useCanViewMoney";
 import { formatDate, formatProductName } from "../../lib/utils";
@@ -108,6 +110,7 @@ export default function ItemLedgerReport() {
 	const documentData = documentQuery.data?.data;
 	const data = query.data?.data;
 	const rows = data?.rows || [];
+	const pagination = useClientPagination(rows);
 	const totalInbound = rows.reduce(
 		(sum, row) => sum + Number(row.inboundQuantity || 0),
 		0,
@@ -246,73 +249,76 @@ export default function ItemLedgerReport() {
 						Vui lòng chọn một mặt hàng để xem sổ chi tiết.
 					</div>
 				) : (
-					<div className="overflow-x-auto">
-						<table className="erp-table">
-							<thead>
-								<tr>
-									<th>Thời gian</th>
-									<th>Chứng từ</th>
-									<th>Loại</th>
-									<th>Diễn giải</th>
-									<th>Kho</th>
-									<th className="text-right">Nhập</th>
-									<th className="text-right">Xuất</th>
-									{showMoney ? <th className="text-right">Đơn giá</th> : null}
-									<th className="text-right">Tồn SL</th>
-									{showMoney ? <th className="text-right">Tồn giá trị</th> : null}
-								</tr>
-							</thead>
-							<TableState
-								colSpan={showMoney ? 10 : 8}
-								loading={query.isLoading}
-								error={query.isError ? (query.error as Error).message : null}
-								empty={!rows.length}
-							>
-								{rows.map(row => (
-									<tr key={row.id}>
-										<td>{formatDate(row.occurredAt)}</td>
-										<td>
-											<button
-												type="button"
-												className="font-bold text-[#422afb] hover:underline"
-												onClick={() =>
-													setDocumentRef({
-														sourceType: row.sourceType,
-														sourceId: row.sourceId,
-													})
-												}
-											>
-												{row.documentCode}
-											</button>
-										</td>
-										<td>
-											{ledgerSourceTypeLabel(
-												row.sourceType,
-												row.sourceModule,
-												row.direction,
-												row.description,
-											)}
-										</td>
-										<td className="max-w-[320px] truncate" title={row.description || ""}>
-											{row.description || "-"}
-										</td>
-										<td>{row.warehouseName}</td>
-										<td className="text-right text-emerald-600">
-											{row.inboundQuantity ? qty(row.inboundQuantity) : "-"}
-										</td>
-										<td className="text-right text-red-600">
-											{row.outboundQuantity ? qty(row.outboundQuantity) : "-"}
-										</td>
-										{showMoney ? <td className="text-right">{money(row.unitCost)}</td> : null}
-										<td className="text-right font-semibold">
-											{qty(row.runningQuantity)}
-										</td>
-										{showMoney ? <td className="text-right">{money(row.runningValue)}</td> : null}
+					<>
+						<div className="overflow-x-auto">
+							<table className="erp-table">
+								<thead>
+									<tr>
+										<th>Thời gian</th>
+										<th>Chứng từ</th>
+										<th>Loại</th>
+										<th>Diễn giải</th>
+										<th>Kho</th>
+										<th className="text-right">Nhập</th>
+										<th className="text-right">Xuất</th>
+										{showMoney ? <th className="text-right">Đơn giá</th> : null}
+										<th className="text-right">Tồn SL</th>
+										{showMoney ? <th className="text-right">Tồn giá trị</th> : null}
 									</tr>
-								))}
-							</TableState>
-						</table>
-					</div>
+								</thead>
+								<TableState
+									colSpan={showMoney ? 10 : 8}
+									loading={query.isLoading}
+									error={query.isError ? (query.error as Error).message : null}
+									empty={!rows.length}
+								>
+									{pagination.pagedRows.map(row => (
+										<tr key={row.id}>
+											<td>{formatDate(row.occurredAt)}</td>
+											<td>
+												<button
+													type="button"
+													className="font-bold text-[#3b82f6] hover:underline"
+													onClick={() =>
+														setDocumentRef({
+															sourceType: row.sourceType,
+															sourceId: row.sourceId,
+														})
+													}
+												>
+													{row.documentCode}
+												</button>
+											</td>
+											<td>
+												{ledgerSourceTypeLabel(
+													row.sourceType,
+													row.sourceModule,
+													row.direction,
+													row.description,
+												)}
+											</td>
+											<td className="max-w-[320px] truncate" title={row.description || ""}>
+												{row.description || "-"}
+											</td>
+											<td>{row.warehouseName}</td>
+											<td className="text-right text-emerald-600">
+												{row.inboundQuantity ? qty(row.inboundQuantity) : "-"}
+											</td>
+											<td className="text-right text-red-600">
+												{row.outboundQuantity ? qty(row.outboundQuantity) : "-"}
+											</td>
+											{showMoney ? <td className="text-right">{money(row.unitCost)}</td> : null}
+											<td className="text-right font-semibold">
+												{qty(row.runningQuantity)}
+											</td>
+											{showMoney ? <td className="text-right">{money(row.runningValue)}</td> : null}
+										</tr>
+									))}
+								</TableState>
+							</table>
+						</div>
+						<TablePagination total={rows.length} page={pagination.page} pageSize={pagination.pageSize} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} itemLabel="dòng" />
+					</>
 				)}
 			</ReportCard>
 

@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import ReportPeriodFilter from "../../components/ReportPeriodFilter";
+import TablePagination from "../../components/TablePagination";
+import { useClientPagination } from "../../hooks/useClientPagination";
 import { apiV1 } from "../../lib/apiV1";
 import type { PurchaseByProductReportV1 } from "../../types";
 import {
@@ -37,6 +39,7 @@ export default function PurchasesByProductReport() {
 	});
 	const data = query.data?.data;
 	const rows = data?.rows || [];
+	const pagination = useClientPagination(rows);
 	const summary = data?.summary;
 	const exportExcel = useReportExport();
 	const onExport = () =>
@@ -89,7 +92,7 @@ export default function PurchasesByProductReport() {
 							</tr>
 						</thead>
 						<TableState colSpan={7} loading={query.isLoading} error={query.isError ? (query.error as Error).message : null} empty={!rows.length}>
-							{rows.map(row => (
+							{pagination.pagedRows.map(row => (
 								<tr key={row.packagingId}>
 									<td><b>{row.productName}</b><small>{row.packagingName}</small></td>
 									<td>{row.sku || "-"}</td>
@@ -103,6 +106,7 @@ export default function PurchasesByProductReport() {
 						</TableState>
 					</table>
 				</div>
+				<TablePagination total={rows.length} page={pagination.page} pageSize={pagination.pageSize} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} itemLabel="dòng" />
 			</ReportCard>
 		</ReportShell>
 	);

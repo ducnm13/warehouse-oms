@@ -1,6 +1,9 @@
+import Combobox from "../../components/Combobox";
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PackageX, Search } from "lucide-react";
+import TablePagination from "../../components/TablePagination";
+import { useClientPagination } from "../../hooks/useClientPagination";
 import { apiV1 } from "../../lib/apiV1";
 import { useCanViewMoney } from "../../hooks/useCanViewMoney";
 import type { StockOnHandReportV1 } from "../../types";
@@ -37,6 +40,7 @@ export default function StockOnHandReport() {
 	});
 	const data = query.data?.data;
 	const rows = data?.rows || [];
+	const pagination = useClientPagination(rows);
 	const summary = data?.summary;
 	const exportExcel = useReportExport();
 	const onExport = () =>
@@ -62,12 +66,12 @@ export default function StockOnHandReport() {
 				<WarehouseSelect value={warehouseId} onChange={setWarehouseId} warehouses={refs.data?.warehouses || []} />
 				<label>
 					Loại
-					<select value={category} onChange={e => setCategory(e.target.value)}>
+					<Combobox value={category} onChange={e => setCategory(e.target.value)}>
 						<option value="">Tất cả loại</option>
 						<option value="PRODUCT">Thành phẩm</option>
 						<option value="MATERIAL">Nguyên liệu</option>
 						<option value="PACKAGING">Bao bì</option>
-					</select>
+					</Combobox>
 				</label>
 				<label>
 					Tìm kiếm
@@ -104,7 +108,7 @@ export default function StockOnHandReport() {
 							</tr>
 						</thead>
 						<TableState colSpan={showMoney ? 7 : 5} loading={query.isLoading} error={query.isError ? (query.error as Error).message : null} empty={!rows.length}>
-							{rows.map(row => (
+							{pagination.pagedRows.map(row => (
 								<tr key={row.packagingId}>
 									<td><b>{row.productName}</b><small>{row.packagingName}</small></td>
 									<td>{row.sku || "-"}</td>
@@ -126,6 +130,7 @@ export default function StockOnHandReport() {
 						</TableState>
 					</table>
 				</div>
+				<TablePagination total={rows.length} page={pagination.page} pageSize={pagination.pageSize} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} itemLabel="dòng" />
 			</ReportCard>
 		</ReportShell>
 	);

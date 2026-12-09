@@ -40,6 +40,8 @@ import ListToolbar from "../components/ListToolbar";
 import type { FilterField, FilterValues } from "../components/FilterDrawer";
 import { exportExcelFile } from "../lib/excelExport";
 import { useCanViewMoney } from "../hooks/useCanViewMoney";
+import TablePagination from "../components/TablePagination";
+import { useClientPagination } from "../hooks/useClientPagination";
 
 interface OrderLine {
 	packagingId: number;
@@ -239,6 +241,7 @@ export default function Production({
 			),
 		[docs.data, status],
 	);
+	const pagination = useClientPagination(rows);
 	const exportProductionList = () =>
 		exportExcelFile(
 			"lenh-san-xuat.xlsx",
@@ -951,12 +954,12 @@ export default function Production({
 							</tr>
 						</thead>
 						<tbody>
-							{rows.map(d => (
+							{pagination.pagedRows.map(d => (
 								<tr key={d.id}>
 									<td>{formatDate(d.orderDate)}</td>
 									<td>
 										<button
-											className="font-bold text-[#422afb] hover:underline"
+											className="font-bold text-[#3b82f6] hover:underline"
 											onClick={() => setSelected(d)}
 										>
 											{d.code}
@@ -1109,6 +1112,14 @@ export default function Production({
 						</tbody>
 					</table>
 				</div>
+				<TablePagination
+					total={rows.length}
+					page={pagination.page}
+					pageSize={pagination.pageSize}
+					onPageChange={pagination.setPage}
+					onPageSizeChange={pagination.setPageSize}
+					itemLabel="lệnh sản xuất"
+				/>
 			</div>
 
 			{open && (

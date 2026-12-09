@@ -29,6 +29,8 @@ import { formatNumber, formatDate, formatProductName } from "../lib/utils";
 import { useMonthFilter } from "../hooks/useMonthFilter";
 import type { Product } from "../types";
 import ListToolbar from "../components/ListToolbar";
+import TablePagination from "../components/TablePagination";
+import MonthPicker from "../components/MonthPicker";
 import type { FilterField, FilterValues } from "../components/FilterDrawer";
 import { exportExcelFile } from "../lib/excelExport";
 import { useCanViewMoney } from "../hooks/useCanViewMoney";
@@ -149,6 +151,7 @@ const OnlineOrders = () => {
 	const statusFilter = filters.status || "ALL";
 	const [page, setPage] = useState(1);
 	const [totalPages, setTotalPages] = useState(1);
+	const [orderTotal, setOrderTotal] = useState(0);
 
 	// Form tạo đơn
 	const [orderCode, setOrderCode] = useState("");
@@ -250,6 +253,7 @@ const OnlineOrders = () => {
 			const rows = res.data || [];
 			setOrders(rows);
 			setTotalPages((res.meta as any)?.totalPages || 1);
+			setOrderTotal(Number((res.meta as any)?.total || 0));
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : "Lỗi tải đơn hàng");
 			setOrders([]);
@@ -811,13 +815,13 @@ const OnlineOrders = () => {
 						onClick={() => setTab(key)}
 						className={`relative px-4 py-2.5 text-sm font-semibold transition-colors ${
 							tab === key
-								? "text-[#422afb]"
+								? "text-[#3b82f6]"
 								: "text-[#a3aed0] hover:text-[#2b3674]"
 						}`}
 					>
 						{label}
 						{tab === key && (
-							<span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-[#422afb]" />
+							<span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-[#3b82f6]" />
 						)}
 					</button>
 				))}
@@ -1353,27 +1357,13 @@ const OnlineOrders = () => {
 							</tbody>
 						</table>
 					</div>
-					{totalPages > 1 && (
-						<div className="erp-pagination">
-							<button
-								className="erp-btn"
-								disabled={page <= 1}
-								onClick={() => setPage(p => p - 1)}
-							>
-								Trước
-							</button>
-							<span>
-								Trang {page}/{totalPages}
-							</span>
-							<button
-								className="erp-btn"
-								disabled={page >= totalPages}
-								onClick={() => setPage(p => p + 1)}
-							>
-								Sau
-							</button>
-						</div>
-					)}
+					<TablePagination
+						total={orderTotal}
+						page={page}
+						pageSize={20}
+						onPageChange={setPage}
+						itemLabel="đơn hàng"
+					/>
 				</div>
 			)}
 
@@ -1600,13 +1590,9 @@ const OnlineOrders = () => {
 						<div className="erp-toolbar">
 							<b>Sản phẩm bán chạy theo tháng</b>
 							<div className="flex items-center gap-2">
-								<input
-									type="month"
+								<MonthPicker
 									value={reportMonth}
-									onChange={e =>
-										e.target.value && setReportMonth(e.target.value)
-									}
-									className="rounded border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-500"
+									onChange={value => value && setReportMonth(value)}
 								/>
 								<button
 									type="button"

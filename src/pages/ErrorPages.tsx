@@ -15,7 +15,7 @@ function ErrorShell({ code, title, description, onHome, onBack, icon }: ErrorPag
 		<div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-white">
 			<div className="absolute inset-0 bg-black/50" />
 			<div className="relative w-full max-w-xl rounded-2xl border border-[#e9edf7] bg-white p-10 text-center shadow-[0_25px_50px_-12px_rgba(0,0,0,0.25)]">
-				<div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#e9e3ff] text-[#422afb]">
+				<div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#eff6ff] text-[#3b82f6]">
 					{icon}
 				</div>
 				<p className="text-6xl font-extrabold tracking-tight text-[#1b2559]">{code}</p>

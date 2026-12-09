@@ -450,7 +450,7 @@ export default function DateRangeCalendar({
 							renderGrid(view.y, view.m)
 						)}
 					</div>
-					<div className="u030-foot">
+					<div className={`u030-foot${single ? " single" : ""}`}>
 						<span className="u030-sum" aria-live="polite">
 							{single ? (
 								start !== null ? fmtLong(start) : "Chọn ngày"

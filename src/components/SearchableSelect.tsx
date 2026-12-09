@@ -69,11 +69,19 @@ export default function SearchableSelect({
     const spaceBelow = window.innerHeight - rect.bottom;
     const placeAbove = spaceBelow < menuHeight + 12 && rect.top > menuHeight + 12;
     // Giữ đúng vị trí nút bấm theo viewport, không cộng scroll nên không nhảy.
+    const width = Math.min(
+      Math.max(rect.width, 320),
+      480,
+      Math.max(240, window.innerWidth - 16),
+    );
     setMenuPosition({
       rectTop: rect.top,
       rectBottom: rect.bottom,
-      rectLeft: rect.left,
-      width: Math.max(rect.width, 320),
+      rectLeft: Math.min(
+        Math.max(8, rect.left),
+        Math.max(8, window.innerWidth - width - 8),
+      ),
+      width,
       placeAbove,
     });
   };
@@ -174,7 +182,7 @@ export default function SearchableSelect({
           if (open) closeMenu();
           else setOpen(true);
         }}
-        className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-[14px] border px-3.5 py-2 text-left text-[13.5px] transition-colors ${
+        className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-[8px] border px-3.5 py-2 text-left text-[13.5px] outline-none transition-colors focus-visible:border-[#3b82f6] focus-visible:ring-2 focus-visible:ring-[#3b82f6]/20 ${
           disabled
             ? "cursor-not-allowed border-[#e0e5f2] bg-[#f4f7fe] text-[#a3aed0]"
             : selected
@@ -199,7 +207,7 @@ export default function SearchableSelect({
                 event.stopPropagation();
                 onChange(0);
               }}
-              className="rounded-md p-0.5 hover:bg-[#e9e3ff] hover:text-[#422afb]"
+              className="rounded-md p-0.5 hover:bg-[#eff6ff] hover:text-[#3b82f6]"
             >
               <X size={13} />
             </span>
@@ -220,26 +228,28 @@ export default function SearchableSelect({
             maxHeight: 320,
             zIndex: 9999,
           }}
-          className="overflow-hidden rounded-[14px] border border-[#e0e5f2] bg-white shadow-[14px_17px_40px_4px_rgba(112,144,176,0.18)]"
+          className="overflow-hidden rounded-[8px] border border-[#e0e5f2] bg-white shadow-[0_18px_40px_rgba(27,37,89,0.16)]"
         >
-          <div className="flex items-center gap-2 border-b border-[#e9edf7] bg-[#f9fbff] px-3 py-2.5">
-            <Search size={14} className="shrink-0 text-[#a3aed0]" />
-            <input
-              ref={searchRef}
-              value={keyword}
-              onChange={(event) => setKeyword(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  chooseFirstResult();
-                } else if (event.key === "Tab") {
-                  event.preventDefault();
-                  chooseFirstResult();
-                }
-              }}
-              placeholder="Nhập từ khóa, Enter/Tab để chọn dòng đầu tiên..."
-              className="w-full bg-transparent text-[13.5px] text-[#2b3674] outline-none placeholder:text-[#a3aed0]"
-            />
+          <div className="border-b border-[#e9edf7] bg-white p-2">
+            <div className="erp-search !ml-0 !h-10 !w-full !max-w-none">
+              <Search size={14} className="shrink-0 text-[#98a2b3]" />
+              <input
+                ref={searchRef}
+                value={keyword}
+                onChange={(event) => setKeyword(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    chooseFirstResult();
+                  } else if (event.key === "Tab") {
+                    event.preventDefault();
+                    chooseFirstResult();
+                  }
+                }}
+                placeholder="Tìm kiếm..."
+                className="text-[#2b3674] placeholder:text-[#a3aed0]"
+              />
+            </div>
           </div>
           <div className="max-h-72 overflow-auto overscroll-contain py-1">
             {!required && (
@@ -268,7 +278,7 @@ export default function SearchableSelect({
                     closeMenu(autoAdvance);
                   }}
                   className={`block w-full px-3.5 py-2.5 text-left text-[13.5px] transition-colors hover:bg-[#f4f7fe] ${
-                    option.value === value ? "bg-[#f2efff] font-semibold text-[#422afb]" : "text-[#2b3674]"
+                    option.value === value ? "bg-[#eff6ff] font-semibold text-[#3b82f6]" : "text-[#2b3674]"
                   }`}
                 >
                   <div className="truncate">{option.label}</div>

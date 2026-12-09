@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 import { prisma } from "@challenge/database";
 import { HttpError } from "./http-error";
 
-type AccessPayload = { sub?: string | number; id?: string | number; username?: string; role?: string; type?: string };
+type AccessPayload = { sub?: string | number; id?: string | number; username?: string; role?: string; type?: string; sid?: string | number };
 
 export const authenticateV1: RequestHandler = async (req, _res, next) => {
   try {
@@ -23,6 +23,25 @@ export const authenticateV1: RequestHandler = async (req, _res, next) => {
       },
     });
     if (!user) throw new HttpError(401, "USER_NOT_FOUND", "Tài khoản không tồn tại");
+
+    // Token phát hành từ luồng đăng nhập legacy có kèm sid: chặn ngay khi
+    // phiên trên thiết bị đó bị đăng xuất hoặc hết hạn.
+    const sessionId = Number(payload.sid);
+    if (sessionId) {
+      const session = await prisma.refresh_tokens.findUnique({
+        where: { id: BigInt(Math.trunc(sessionId)) },
+        select: { userId: true, familyId: true, revokedAt: true, expiresAt: true },
+      });
+      if (
+        !session ||
+        session.userId !== user.id ||
+        session.familyId !== "legacy" ||
+        session.revokedAt ||
+        session.expiresAt.getTime() <= Date.now()
+      ) {
+        throw new HttpError(401, "SESSION_REVOKED", "Phiên đăng nhập đã bị đăng xuất");
+      }
+    }
     const roles = user.user_roles.map(item => item.roles.code);
     const permissions = [...new Set(user.user_roles.flatMap(item =>
       item.roles.role_permissions.map(link => link.permissions.code),

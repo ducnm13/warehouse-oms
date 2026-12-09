@@ -1,3 +1,5 @@
+import Combobox from "../components/Combobox";
+import DateTimeInput from "../components/DateTimeInput";
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useReactToPrint } from "react-to-print";
@@ -46,6 +48,7 @@ import type {
 	TechnicalIncidentV1,
 } from "../types";
 import ListToolbar from "../components/ListToolbar";
+import TablePagination from "../components/TablePagination";
 import type { FilterField, FilterValues } from "../components/FilterDrawer";
 import TableActions from "../components/TableActions";
 import { EntityHistoryButton } from "../components/EntityHistoryButton";
@@ -173,10 +176,14 @@ const compressImage = (file: File) =>
 		reader.onerror = () => reject(new Error("Không đọc được tệp ảnh"));
 		reader.onload = () => {
 			const image = new Image();
-			image.onerror = () => reject(new Error("Ảnh không hợp lệ hoặc không hỗ trợ"));
+			image.onerror = () =>
+				reject(new Error("Ảnh không hợp lệ hoặc không hỗ trợ"));
 			image.onload = () => {
 				const maxSize = 1600;
-				const scale = Math.min(1, maxSize / Math.max(image.width, image.height));
+				const scale = Math.min(
+					1,
+					maxSize / Math.max(image.width, image.height),
+				);
 				const canvas = document.createElement("canvas");
 				canvas.width = Math.max(1, Math.round(image.width * scale));
 				canvas.height = Math.max(1, Math.round(image.height * scale));
@@ -202,8 +209,12 @@ export default function TechnicalIncidents() {
 	const [open, setOpen] = useState(false);
 	const [editing, setEditing] = useState<TechnicalIncidentV1 | null>(null);
 	const [selected, setSelected] = useState<TechnicalIncidentV1 | null>(null);
-	const [printTarget, setPrintTarget] = useState<TechnicalIncidentV1 | null>(null);
-	const [lightbox, setLightbox] = useState<TechnicalIncidentImageV1 | null>(null);
+	const [printTarget, setPrintTarget] = useState<TechnicalIncidentV1 | null>(
+		null,
+	);
+	const [lightbox, setLightbox] = useState<TechnicalIncidentImageV1 | null>(
+		null,
+	);
 	const [form, setForm] = useState<FormState>(emptyForm());
 	const [images, setImages] = useState<TechnicalIncidentImageV1[]>([]);
 	const [originalImageIds, setOriginalImageIds] = useState<number[]>([]);
@@ -486,7 +497,9 @@ export default function TechnicalIncidents() {
 			try {
 				const dataUrl = await compressImage(file);
 				if (dataUrl.length > 5_000_000) {
-					toast.error(`${file.name} quá lớn sau khi nén, vui lòng chọn ảnh khác`);
+					toast.error(
+						`${file.name} quá lớn sau khi nén, vui lòng chọn ảnh khác`,
+					);
 					continue;
 				}
 				if (usedChars + dataUrl.length > MAX_IMAGE_PAYLOAD) {
@@ -496,8 +509,7 @@ export default function TechnicalIncidents() {
 					break;
 				}
 				usedChars += dataUrl.length;
-				const mimeType =
-					dataUrl.slice(5, dataUrl.indexOf(";")) || "image/jpeg";
+				const mimeType = dataUrl.slice(5, dataUrl.indexOf(";")) || "image/jpeg";
 				const base64Length = dataUrl.length - dataUrl.indexOf(",") - 1;
 				accepted.push({
 					fileName: file.name,
@@ -676,9 +688,7 @@ export default function TechnicalIncidents() {
 					<Clock3 size={20} />
 					<div>
 						<span>Đang mở</span>
-						<strong>
-							{(stats?.open ?? 0) + (stats?.inProgress ?? 0)}
-						</strong>
+						<strong>{(stats?.open ?? 0) + (stats?.inProgress ?? 0)}</strong>
 					</div>
 				</div>
 				<div className="erp-stat">
@@ -758,7 +768,7 @@ export default function TechnicalIncidents() {
 										<td>
 											<button
 												type="button"
-												className="font-bold text-[#422afb]"
+												className="font-bold text-[#3b82f6]"
 												onClick={() => void view(document)}
 											>
 												{document.code}
@@ -840,28 +850,13 @@ export default function TechnicalIncidents() {
 						</tbody>
 					</table>
 				</div>
-				<div className="flex items-center justify-between p-3 text-sm">
-					<span>Tổng {meta.total || 0} sự cố</span>
-					<div className="flex gap-2">
-						<button
-							className="erp-btn"
-							disabled={page <= 1}
-							onClick={() => setPage(value => value - 1)}
-						>
-							Trước
-						</button>
-						<span className="self-center">
-							Trang {page}/{meta.totalPages || 1}
-						</span>
-						<button
-							className="erp-btn"
-							disabled={page >= Number(meta.totalPages || 1)}
-							onClick={() => setPage(value => value + 1)}
-						>
-							Sau
-						</button>
-					</div>
-				</div>
+				<TablePagination
+					total={Number(meta?.total || 0)}
+					page={page}
+					pageSize={Number(meta?.limit || 20)}
+					onPageChange={setPage}
+					itemLabel="sự cố"
+				/>
 			</div>
 
 			{open && (
@@ -904,7 +899,7 @@ export default function TechnicalIncidents() {
 										/>
 									</label>
 									<label className="md:col-span-2">
-										Tên sự cố <span className="text-red-500">*</span>
+										Tên sự cố
 										<input
 											required
 											maxLength={255}
@@ -948,12 +943,13 @@ export default function TechnicalIncidents() {
 									</label>
 									<label>
 										Loại sự cố
-										<select
+										<Combobox
 											value={form.category}
 											onChange={event =>
 												setForm(current => ({
 													...current,
-													category: event.target.value as TechnicalIncidentCategory,
+													category: event.target
+														.value as TechnicalIncidentCategory,
 												}))
 											}
 										>
@@ -961,16 +957,17 @@ export default function TechnicalIncidents() {
 											<option value="MAINTENANCE">Bảo dưỡng</option>
 											<option value="INSPECTION">Kiểm tra</option>
 											<option value="OTHER">Khác</option>
-										</select>
+										</Combobox>
 									</label>
 									<label>
 										Mức độ
-										<select
+										<Combobox
 											value={form.severity}
 											onChange={event =>
 												setForm(current => ({
 													...current,
-													severity: event.target.value as TechnicalIncidentSeverity,
+													severity: event.target
+														.value as TechnicalIncidentSeverity,
 												}))
 											}
 										>
@@ -978,11 +975,11 @@ export default function TechnicalIncidents() {
 											<option value="MEDIUM">Trung bình</option>
 											<option value="HIGH">Cao</option>
 											<option value="CRITICAL">Nghiêm trọng</option>
-										</select>
+										</Combobox>
 									</label>
 									<label>
 										Trạng thái
-										<select
+										<Combobox
 											value={form.status}
 											onChange={event =>
 												setForm(current => ({
@@ -995,18 +992,16 @@ export default function TechnicalIncidents() {
 											<option value="IN_PROGRESS">Đang xử lý</option>
 											<option value="RESOLVED">Đã hoàn tất</option>
 											<option value="CANCELLED">Đã hủy</option>
-										</select>
+										</Combobox>
 									</label>
 									<label>
-										Thời gian xảy ra <span className="text-red-500">*</span>
-										<input
-											required
-											type="datetime-local"
+										Thời gian xảy ra
+										<DateTimeInput
 											value={form.occurredAt}
-											onChange={event =>
+											onChange={value =>
 												setForm(current => ({
 													...current,
-													occurredAt: event.target.value,
+													occurredAt: value,
 												}))
 											}
 										/>
@@ -1151,7 +1146,9 @@ export default function TechnicalIncidents() {
 														title="Xóa ảnh"
 														onClick={() =>
 															setImages(current =>
-																current.filter((_, position) => position !== index),
+																current.filter(
+																	(_, position) => position !== index,
+																),
 															)
 														}
 													>
@@ -1309,7 +1306,7 @@ export default function TechnicalIncidents() {
 											<button
 												key={image.id ?? image.fileName}
 												type="button"
-												className="overflow-hidden rounded-lg border text-left hover:border-[#422afb]"
+												className="overflow-hidden rounded-lg border text-left hover:border-[#3b82f6]"
 												onClick={() => setLightbox(image)}
 											>
 												<img

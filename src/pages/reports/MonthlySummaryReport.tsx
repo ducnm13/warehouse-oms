@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download, FileSpreadsheet, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import TablePagination from "../../components/TablePagination";
+import MonthPicker from "../../components/MonthPicker";
+import { useClientPagination } from "../../hooks/useClientPagination";
 import { apiV1, downloadV1 } from "../../lib/apiV1";
 import toast from "../../components/ui/toast";
 import { confirm } from "../../components/ui/confirm";
@@ -27,7 +30,6 @@ interface CleanupResult {
 	directory: string;
 }
 
-const currentMonth = () => new Date().toISOString().slice(0, 7);
 
 const previousMonth = () => {
 	const date = new Date();
@@ -80,6 +82,7 @@ export default function MonthlySummaryReport() {
 		() => [...generatedFiles].sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt)),
 		[generatedFiles],
 	);
+	const pagination = useClientPagination(sortedFiles);
 
 	const onExport = async () => {
 		setExporting(true);
@@ -153,12 +156,7 @@ export default function MonthlySummaryReport() {
 			<FilterBar>
 				<label>
 					Tháng báo cáo
-					<input
-						type="month"
-						value={month}
-						max={currentMonth()}
-						onChange={event => setMonth(event.target.value)}
-					/>
+					<MonthPicker value={month} onChange={setMonth} />
 				</label>
 				<div className="flex items-end gap-2">
 					<button
@@ -250,7 +248,7 @@ export default function MonthlySummaryReport() {
 							error={files.isError ? (files.error as Error).message : null}
 							empty={!sortedFiles.length}
 						>
-							{sortedFiles.map(file => (
+							{pagination.pagedRows.map(file => (
 								<tr key={file.name}>
 									<td className="font-mono text-[12px]">{file.name}</td>
 									<td className="text-right">{formatBytes(file.sizeBytes)}</td>
@@ -275,6 +273,7 @@ export default function MonthlySummaryReport() {
 						</TableState>
 					</table>
 				</div>
+				<TablePagination total={sortedFiles.length} page={pagination.page} pageSize={pagination.pageSize} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} itemLabel="dòng" />
 			</ReportCard>
 		</ReportShell>
 	);

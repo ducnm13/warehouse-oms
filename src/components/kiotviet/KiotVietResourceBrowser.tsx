@@ -1,3 +1,5 @@
+import Combobox from "../Combobox";
+import { DateInput } from "../DateRangeCalendar";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -338,7 +340,7 @@ function renderCell(field: Field, row: Record<string, any>): React.ReactNode {
 	switch (field.type) {
 		case "code":
 			return value ? (
-				<span className="font-semibold text-[#422afb]">{String(value)}</span>
+				<span className="font-semibold text-[#3b82f6]">{String(value)}</span>
 			) : (
 				"—"
 			);
@@ -620,7 +622,7 @@ export default function KiotVietResourceBrowser({
 							onClick={() => setSelectedKey(resource.key)}
 							className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] font-semibold transition ${
 								resource.key === selectedKey
-									? "bg-[#f2efff] text-[#422afb]"
+									? "bg-[#eff6ff] text-[#3b82f6]"
 									: "text-slate-600 hover:bg-slate-50"
 							}`}
 						>
@@ -696,7 +698,7 @@ export default function KiotVietResourceBrowser({
 						{hasBranchFilter ? (
 							<label className="block">
 								<span className="mb-1 block text-[12px] font-semibold text-slate-500">Chi nhánh</span>
-								<select
+								<Combobox
 									value={branchId}
 									onChange={event => {
 										setBranchId(event.target.value);
@@ -709,29 +711,27 @@ export default function KiotVietResourceBrowser({
 											{branch.name}
 										</option>
 									))}
-								</select>
+								</Combobox>
 							</label>
 						) : null}
 						{hasDateFilter ? (
 							<>
 								<label className="block">
 									<span className="mb-1 block text-[12px] font-semibold text-slate-500">Từ ngày</span>
-									<input
-										type="date"
+									<DateInput
 										value={fromDate}
-										onChange={event => {
-											setFromDate(event.target.value);
+										onChange={value => {
+											setFromDate(value);
 											setPage(1);
 										}}
 									/>
 								</label>
 								<label className="block">
 									<span className="mb-1 block text-[12px] font-semibold text-slate-500">Đến ngày</span>
-									<input
-										type="date"
+									<DateInput
 										value={toDate}
-										onChange={event => {
-											setToDate(event.target.value);
+										onChange={value => {
+											setToDate(value);
 											setPage(1);
 										}}
 									/>
@@ -791,7 +791,7 @@ export default function KiotVietResourceBrowser({
 												<div className="flex items-center justify-end gap-1">
 													<button
 														type="button"
-														className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#422afb]"
+														className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#3b82f6]"
 														onClick={() => setDetail(row)}
 														title="Xem chi tiết"
 													>
@@ -800,7 +800,7 @@ export default function KiotVietResourceBrowser({
 													{canUpdate ? (
 														<button
 															type="button"
-															className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#422afb]"
+															className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#3b82f6]"
 															onClick={() => openUpdate(row)}
 															title="Cập nhật lên KiotViet"
 														>

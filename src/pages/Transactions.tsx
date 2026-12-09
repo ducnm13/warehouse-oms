@@ -1,3 +1,4 @@
+import Combobox from "../components/Combobox";
 import React, { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useReactToPrint } from "react-to-print";
@@ -45,6 +46,7 @@ import { useMultiEscapeKey } from "../hooks/useEscapeKey";
 import { DateInput } from "../components/DateRangeCalendar";
 import TableActions from "../components/TableActions";
 import ListToolbar from "../components/ListToolbar";
+import TablePagination from "../components/TablePagination";
 import type { FilterField, FilterValues } from "../components/FilterDrawer";
 import { exportExcelFile } from "../lib/excelExport";
 import { useCanViewMoney } from "../hooks/useCanViewMoney";
@@ -926,21 +928,21 @@ export default function Transactions({
 					</div>
 				)}
 			</div>
-			<div className="erp-card p-1 flex flex-wrap gap-1">
+			<div className="erp-card mb-4 flex flex-wrap items-center gap-1 p-1">
 				<button
-					className={`erp-btn ${view === "documents" ? "erp-btn-primary" : ""}`}
+					className={`erp-btn flex-1 min-w-[112px] justify-center ${view === "documents" ? "erp-btn-primary" : ""}`}
 					onClick={() => switchView("documents")}
 				>
 					<Boxes size={15} /> Chứng từ
 				</button>
 				<button
-					className={`erp-btn ${view === "balances" ? "erp-btn-primary" : ""}`}
+					className={`erp-btn flex-1 min-w-[112px] justify-center ${view === "balances" ? "erp-btn-primary" : ""}`}
 					onClick={() => switchView("balances")}
 				>
 					<Boxes size={15} /> Tồn theo kho
 				</button>
 				<button
-					className={`erp-btn ${view === "reconciliation" ? "erp-btn-primary" : ""}`}
+					className={`erp-btn flex-1 min-w-[112px] justify-center ${view === "reconciliation" ? "erp-btn-primary" : ""}`}
 					onClick={() => switchView("reconciliation")}
 				>
 					<BarChart3 size={15} /> Đối soát ledger
@@ -975,7 +977,7 @@ export default function Transactions({
 					}
 					extra={
 						<>
-							<select
+							<Combobox
 								value={warehouseId}
 								onChange={event => {
 									setWarehouseId(+event.target.value);
@@ -988,10 +990,10 @@ export default function Transactions({
 										{warehouse.name}
 									</option>
 								))}
-							</select>
+							</Combobox>
 							{view === "documents" && !initialType && (
 								<>
-									<select
+									<Combobox
 										value={type}
 										onChange={event => {
 											setType(event.target.value);
@@ -1001,8 +1003,8 @@ export default function Transactions({
 										<option value="">Tất cả loại</option>
 										<option value="IMPORT">Nhập kho</option>
 										<option value="EXPORT">Xuất kho</option>
-									</select>
-									<select
+									</Combobox>
+									<Combobox
 										value={sourceModule}
 										onChange={event => {
 											setSourceModule(event.target.value);
@@ -1013,7 +1015,7 @@ export default function Transactions({
 										<option value="MANUAL_V1">Nhập tay</option>
 										<option value="SALE_V1">Bán hàng tự sinh</option>
 										<option value="PURCHASE_V1">Mua hàng</option>
-									</select>
+									</Combobox>
 								</>
 							)}
 						</>
@@ -1055,7 +1057,7 @@ export default function Transactions({
 												<td>
 													<button
 														type="button"
-														className="font-bold text-[#422afb]"
+														className="font-bold text-[#3b82f6]"
 														onClick={() => setSelected(document)}
 													>
 														{document.code}
@@ -1201,28 +1203,13 @@ export default function Transactions({
 								</tbody>
 							</table>
 						</div>
-						<div className="flex items-center justify-between p-3 text-sm">
-							<span>Tổng {meta.total || 0} chứng từ</span>
-							<div className="flex gap-2">
-								<button
-									className="erp-btn"
-									disabled={page <= 1}
-									onClick={() => setPage(value => value - 1)}
-								>
-									Trước
-								</button>
-								<span className="self-center">
-									Trang {page}/{meta.totalPages || 1}
-								</span>
-								<button
-									className="erp-btn"
-									disabled={page >= Number(meta.totalPages || 1)}
-									onClick={() => setPage(value => value + 1)}
-								>
-									Sau
-								</button>
-							</div>
-						</div>
+						<TablePagination
+							total={Number(meta?.total || 0)}
+							page={page}
+							pageSize={Number(meta?.limit || 20)}
+							onPageChange={setPage}
+							itemLabel="chứng từ"
+						/>
 					</>
 				)}
 				{view === "balances" && (
@@ -1385,7 +1372,7 @@ export default function Transactions({
 								<div className="grid gap-4 md:grid-cols-3">
 									<label>
 										Loại phiếu
-										<select
+										<Combobox
 											value={form.type}
 											onChange={event =>
 												setForm({
@@ -1396,7 +1383,7 @@ export default function Transactions({
 										>
 											<option value="IMPORT">Nhập kho</option>
 											<option value="EXPORT">Xuất kho</option>
-										</select>
+										</Combobox>
 									</label>
 									<label>
 										Ngày chứng từ
@@ -1412,7 +1399,7 @@ export default function Transactions({
 									</label>
 									<label>
 										Kho
-										<select
+										<Combobox
 											required
 											value={form.warehouseId}
 											onChange={event =>
@@ -1425,7 +1412,7 @@ export default function Transactions({
 													{warehouse.name}
 												</option>
 											))}
-										</select>
+										</Combobox>
 									</label>
 									<label>
 										Người nhận / giao

@@ -1,7 +1,10 @@
+import Combobox from "../../components/Combobox";
 import React, { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Landmark, Search } from "lucide-react";
 import { DateInput } from "../../components/DateRangeCalendar";
+import TablePagination from "../../components/TablePagination";
+import { useClientPagination } from "../../hooks/useClientPagination";
 import { apiV1 } from "../../lib/apiV1";
 import { formatDate } from "../../lib/utils";
 import type { DebtAgingResult, DebtAgingRow } from "../../types";
@@ -50,6 +53,7 @@ export default function DebtAgingReport({ kind }: { kind: "receivable" | "payabl
 	});
 	const data = query.data?.data;
 	const rows = useMemo(() => (data?.rows || []).filter(row => bucket === "ALL" || row.bucket === bucket), [data?.rows, bucket]);
+	const pagination = useClientPagination(rows);
 	const summary = data?.summary;
 	const title = kind === "receivable" ? "Công nợ phải thu" : "Công nợ phải trả";
 	const exportExcel = useReportExport();
@@ -75,12 +79,12 @@ export default function DebtAgingReport({ kind }: { kind: "receivable" | "payabl
 				</label>
 				<label>
 					Tuổi nợ
-					<select value={bucket} onChange={e => setBucket(e.target.value as AgingBucket)}>
+					<Combobox value={bucket} onChange={e => setBucket(e.target.value as AgingBucket)}>
 						<option value="ALL">Tất cả tuổi nợ</option>
 						{Object.entries(bucketLabel).map(([value, label]) => (
 							<option key={value} value={value}>{label}</option>
 						))}
-					</select>
+					</Combobox>
 				</label>
 				<label className="md:col-span-2">
 					Tìm kiếm
@@ -116,7 +120,7 @@ export default function DebtAgingReport({ kind }: { kind: "receivable" | "payabl
 							</tr>
 						</thead>
 						<TableState colSpan={7} loading={query.isLoading} error={query.isError ? (query.error as Error).message : null} empty={!rows.length}>
-							{rows.map(row => (
+							{pagination.pagedRows.map(row => (
 								<tr key={row.documentId}>
 									<td><b>{row.documentCode}</b><small>{formatDate(row.documentDate)}</small></td>
 									<td>{row.partnerName}<small>{row.partnerCode || "-"}</small></td>
@@ -130,6 +134,7 @@ export default function DebtAgingReport({ kind }: { kind: "receivable" | "payabl
 						</TableState>
 					</table>
 				</div>
+				<TablePagination total={rows.length} page={pagination.page} pageSize={pagination.pageSize} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} itemLabel="dòng" />
 			</ReportCard>
 		</ReportShell>
 	);

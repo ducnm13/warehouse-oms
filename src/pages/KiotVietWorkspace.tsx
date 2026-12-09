@@ -1,5 +1,7 @@
+import Combobox from "../components/Combobox";
 import React, { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import MonthPicker from "../components/MonthPicker";
 import {
 	Activity,
 	BookOpen,
@@ -202,7 +204,7 @@ export default function KiotVietWorkspace() {
 								onClick={() => setTab(item.key)}
 								className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-[13px] font-semibold transition ${
 									tab === item.key
-										? "bg-[#f2efff] text-[#422afb]"
+										? "bg-[#eff6ff] text-[#3b82f6]"
 										: "text-slate-500 hover:bg-slate-50 hover:text-slate-700"
 								}`}
 							>
@@ -579,11 +581,11 @@ function InvoiceBackfillPanel({ canManage }: { canManage: boolean }) {
 				<div className="flex flex-wrap items-end gap-2">
 					<label className="block">
 						<span className="mb-1 block text-[12px] font-semibold text-slate-500">Từ tháng</span>
-						<input type="month" value={fromMonth} onChange={event => setFromMonth(event.target.value)} />
+						<MonthPicker value={fromMonth} onChange={setFromMonth} />
 					</label>
 					<label className="block">
 						<span className="mb-1 block text-[12px] font-semibold text-slate-500">Đến tháng</span>
-						<input type="month" value={toMonth} onChange={event => setToMonth(event.target.value)} />
+						<MonthPicker value={toMonth} onChange={setToMonth} />
 					</label>
 					<button
 						type="button"
@@ -815,7 +817,7 @@ function WebhookQrPanel({
 										}
 										className={`rounded-lg border px-2.5 py-1 text-[12px] font-semibold transition ${
 											active
-												? "border-[#422afb] bg-[#f2efff] text-[#422afb]"
+												? "border-[#3b82f6] bg-[#eff6ff] text-[#3b82f6]"
 												: "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
 										}`}
 									>
@@ -869,7 +871,7 @@ function WebhookQrPanel({
 							<tbody>
 								{webhookList.map((hook, index) => (
 									<tr key={String(hook.id ?? hook.webhookId ?? index)}>
-										<td className="font-semibold text-[#422afb]">
+										<td className="font-semibold text-[#3b82f6]">
 											{String(hook.id ?? hook.webhookId ?? "—")}
 										</td>
 										<td className="max-w-[320px] truncate">{hook.url || hook.Url || "—"}</td>
@@ -910,14 +912,14 @@ function WebhookQrPanel({
 						<div className="grid gap-3 sm:grid-cols-3">
 							<label className="block">
 								<span className="mb-1 block text-[12px] font-semibold text-slate-500">Đối tượng</span>
-								<select
+								<Combobox
 									value={qrTarget}
 									onChange={event => setQrTarget(event.target.value as "invoice" | "order")}
 									disabled={!qrSupported}
 								>
 									<option value="invoice">Hóa đơn</option>
 									<option value="order">Đơn hàng</option>
-								</select>
+								</Combobox>
 							</label>
 							<label className="block">
 								<span className="mb-1 block text-[12px] font-semibold text-slate-500">ID</span>

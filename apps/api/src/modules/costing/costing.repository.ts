@@ -293,6 +293,81 @@ export const costingRepository = {
     });
   },
 
+  // ── Định mức bao bì chuẩn ──────────────────────────────────────────────────
+  packagingCostSpecs() {
+    return prisma.packaging_cost_specs.findMany({ orderBy: { id: "asc" } });
+  },
+  packagingCostSpec(packagingId: number) {
+    return prisma.packaging_cost_specs.findUnique({ where: { packagingId } });
+  },
+  upsertPackagingCostSpec(
+    packagingId: number,
+    data: Omit<Prisma.packaging_cost_specsUncheckedCreateInput, "packagingId">,
+  ) {
+    return prisma.packaging_cost_specs.upsert({
+      where: { packagingId },
+      create: { packagingId, ...data },
+      update: data,
+    });
+  },
+  deletePackagingCostSpec(packagingId: number) {
+    return prisma.packaging_cost_specs.delete({ where: { packagingId } }).catch(() => null);
+  },
+  packagingsForCost(search?: string) {
+    return prisma.productpackagings.findMany({
+      where: {
+        deletedAt: null,
+        isActive: 1,
+        products: { is: { isActive: 1 } },
+        ...(search
+          ? {
+              OR: [
+                { name: { contains: search } },
+                { sku: { contains: search } },
+                { products: { name: { contains: search } } },
+              ],
+            }
+          : {}),
+      },
+      include: { products: { select: { id: true, sku: true, name: true, category: true } } },
+      orderBy: { name: "asc" },
+      take: 1000,
+    });
+  },
+  costPrices() {
+    return prisma.product_prices.findMany({
+      where: { priceType: "COST", isActive: 1 },
+      select: { packagingId: true, price: true },
+    });
+  },
+  latestLedgerCosts() {
+    return prisma.$queryRawUnsafe<Array<{ packagingId: number; unitCost: unknown }>>(
+      `SELECT l.packagingId, l.unitCost
+       FROM inventory_ledger l
+       JOIN (
+         SELECT packagingId, MAX(id) maxId
+         FROM inventory_ledger
+         WHERE direction='IN' AND unitCost IS NOT NULL AND unitCost > 0
+         GROUP BY packagingId
+       ) latest ON latest.maxId=l.id`,
+    );
+  },
+  /** Các bảng giá thành đã chốt, mới nhất trước — dùng cho carry-forward. */
+  postedCostSheetsBefore(toExclusive: Date, take = 36) {
+    return prisma.product_cost_sheets.findMany({
+      where: { status: "POSTED", toDate: { lt: toExclusive } },
+      orderBy: [{ postedAt: "desc" }, { id: "desc" }],
+      take,
+      select: {
+        id: true,
+        fromDate: true,
+        toDate: true,
+        postedAt: true,
+        lines: { select: { packagingId: true, unitCost: true, tier: true } },
+      },
+    });
+  },
+
   // ── Cost sheets ────────────────────────────────────────────────────────────
   async sheets(where: Prisma.product_cost_sheetsWhereInput, skip: number, take: number) {
     const rows = await prisma.product_cost_sheets.findMany({

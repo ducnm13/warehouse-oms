@@ -1,3 +1,4 @@
+import Combobox from "../components/Combobox";
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Edit, Trash2, Warehouse, Search, Save, X, MapPin } from "lucide-react";
@@ -5,6 +6,8 @@ import toast from "../components/ui/toast";
 import { confirm } from "../components/ui/confirm";
 import { apiV1 } from "../lib/apiV1";
 import ListToolbar from "../components/ListToolbar";
+import TablePagination from "../components/TablePagination";
+import { useClientPagination } from "../hooks/useClientPagination";
 import type { FilterField, FilterValues } from "../components/FilterDrawer";
 import { exportExcelFile } from "../lib/excelExport";
 
@@ -68,6 +71,7 @@ export default function WarehousesManager() {
       (filters.status === "ACTIVE" ? w.isActive !== 0 : w.isActive === 0);
     return matchSearch && matchType && matchStatus;
   });
+  const warehousePagination = useClientPagination(filtered);
   const filterFields: FilterField[] = [
     {
       type: "select",
@@ -209,6 +213,7 @@ export default function WarehousesManager() {
             <p className="text-sm font-medium">Không tìm thấy kho nào</p>
           </div>
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="erp-table">
               <thead>
@@ -223,7 +228,7 @@ export default function WarehousesManager() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((w: WarehouseItem) => {
+                {warehousePagination.pagedRows.map((w: WarehouseItem) => {
                   const tInfo = WAREHOUSE_TYPES[w.type] || { label: w.type, color: "bg-slate-100 text-slate-800" };
                   return (
                     <tr key={w.id} className="hover:bg-slate-50/60 transition-colors">
@@ -268,6 +273,15 @@ export default function WarehousesManager() {
               </tbody>
             </table>
           </div>
+          <TablePagination
+            total={filtered.length}
+            page={warehousePagination.page}
+            pageSize={warehousePagination.pageSize}
+            onPageChange={warehousePagination.setPage}
+            onPageSizeChange={warehousePagination.setPageSize}
+            itemLabel="kho"
+          />
+          </>
         )}
       </div>
 
@@ -290,11 +304,11 @@ export default function WarehousesManager() {
                   </label>
                   <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
                     Loại kho <span className="text-red-500">*</span>
-                    <select value={form.type} onChange={e => setForm({ ...form, type: e.target.value as any })} className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100 bg-white">
+                    <Combobox value={form.type} onChange={e => setForm({ ...form, type: e.target.value as any })} className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100 bg-white">
                       {Object.entries(WAREHOUSE_TYPES).map(([k, v]) => (
                         <option key={k} value={k}>{v.label}</option>
                       ))}
-                    </select>
+                    </Combobox>
                   </label>
                 </div>
                 <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">

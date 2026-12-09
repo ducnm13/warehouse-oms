@@ -35,6 +35,11 @@ export const COST_CATEGORY_META: Record<
 		short: "Bảo dưỡng",
 		css: "bg-rose-100 text-rose-700",
 	},
+	PURCHASING: {
+		label: "Chi phí mua hàng",
+		short: "Mua hàng",
+		css: "bg-cyan-100 text-cyan-700",
+	},
 	OTHER: { label: "Chi phí khác", short: "Khác", css: "bg-slate-100 text-slate-600" },
 };
 
@@ -82,6 +87,7 @@ export const COST_COMPONENT_LABEL: Record<string, string> = {
 	PACK_COST: "Tiền gói thành phần",
 	ASSEMBLY_MATERIAL: "Hộp, keo dán & thùng",
 	ASSEMBLY_EXTRA: "Chi phí lắp ráp",
+	PACKAGING_STANDARD: "Bao bì theo định mức",
 	...Object.fromEntries(
 		Object.entries(COST_CATEGORY_META).map(([key, meta]) => [key, meta.label]),
 	),

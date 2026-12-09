@@ -1,3 +1,4 @@
+import Combobox from "./Combobox";
 import React, { useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, CheckCircle2, Download, Eye, FileSpreadsheet, UploadCloud, X } from "lucide-react";
 import ExcelJS from "exceljs";
@@ -94,10 +95,10 @@ export function Dropzone({
 			}}
 			className={cn(
 				"flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-10 text-center transition",
-				dragging ? "border-[#422afb] bg-[#e9e3ff]/60" : "border-[#e0e5f2] bg-[#fcfcfd] hover:border-[#422afb] hover:bg-[#e9e3ff]/30",
+				dragging ? "border-[#3b82f6] bg-[#eff6ff]/60" : "border-[#e0e5f2] bg-[#fcfcfd] hover:border-[#3b82f6] hover:bg-[#eff6ff]/30",
 			)}
 		>
-			<span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#e9e3ff] text-[#422afb]">
+			<span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#eff6ff] text-[#3b82f6]">
 				<UploadCloud size={22} />
 			</span>
 			<p className="text-sm font-semibold text-[#1b2559]">{dragging ? "Thả tệp để tải lên" : "Kéo thả tệp Excel vào đây"}</p>
@@ -236,7 +237,7 @@ const [result, setResult] = useState<ExcelImportResult | null>(null);
 					const done = current < step;
 					return (
 						<div key={label} className="flex items-center gap-2">
-							<span className={cn("flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold", active ? "bg-[#422afb] text-white" : done ? "bg-[#e9e3ff] text-[#3311db]" : "bg-[#eef2fb] text-[#a3aed0]")}>
+							<span className={cn("flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold", active ? "bg-[#3b82f6] text-white" : done ? "bg-[#eff6ff] text-[#2563eb]" : "bg-[#eef2fb] text-[#a3aed0]")}>
 								{index + 1}
 							</span>
 							<span className={cn("text-sm", active ? "font-semibold text-[#1b2559]" : "text-[#a3aed0]")}>{label}</span>
@@ -275,9 +276,9 @@ const [result, setResult] = useState<ExcelImportResult | null>(null);
 					</div>
 					<div className="grid gap-3 md:grid-cols-3">
 						{modes.map(option => (
-							<label key={option.value} className={cn("cursor-pointer rounded-xl border p-4 transition", mode === option.value ? "border-[#422afb] bg-[#e9e3ff]/50" : "border-[#e9edf7] hover:border-[#a3aed0]")}>
+							<label key={option.value} className={cn("cursor-pointer rounded-xl border p-4 transition", mode === option.value ? "border-[#3b82f6] bg-[#eff6ff]/50" : "border-[#e9edf7] hover:border-[#a3aed0]")}>
 								<span className="flex items-center gap-2">
-									<input type="radio" checked={mode === option.value} onChange={() => setMode(option.value)} className="h-4 w-4 accent-[#422afb]" />
+									<input type="radio" checked={mode === option.value} onChange={() => setMode(option.value)} className="h-4 w-4 accent-[#3b82f6]" />
 									<b className="text-sm text-[#1b2559]">{option.title}</b>
 								</span>
 								<p className="mt-1 text-xs leading-relaxed text-[#a3aed0]">{option.description}</p>
@@ -302,10 +303,10 @@ const [result, setResult] = useState<ExcelImportResult | null>(null);
 									<tr key={field.key}>
 										<td className="font-semibold">{field.label}</td>
 										<td>
-											<select value={mapping[field.key] || ""} disabled={field.locked && Boolean(mapping[field.key])} onChange={e => setMapping({ ...mapping, [field.key]: e.target.value })}>
+											<Combobox value={mapping[field.key] || ""} disabled={field.locked && Boolean(mapping[field.key])} onChange={e => setMapping({ ...mapping, [field.key]: e.target.value })}>
 												<option value="">Không ghép</option>
 												{excelHeaders.map(header => <option key={header} value={header}>{header}</option>)}
-											</select>
+											</Combobox>
 										</td>
 										<td className="text-slate-500">{field.description}</td>
 										<td>{field.required ? <CheckCircle2 size={16} className="text-emerald-600" /> : <span className="text-slate-400">Không</span>}</td>

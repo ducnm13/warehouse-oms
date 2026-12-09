@@ -4,7 +4,6 @@ import {
 	Bar,
 	BarChart,
 	CartesianGrid,
-	Legend,
 	ResponsiveContainer,
 	Tooltip,
 	XAxis,
@@ -109,14 +108,27 @@ export default function FinancialSummaryReport() {
 				<StatCard label="Trả hàng bán" value={money(data?.returnsTotal || 0)} icon={ReceiptText} tone="negative" />
 			</StatGrid>
 
-			<ReportCard title="Doanh thu – Giá vốn – Lợi nhuận theo tháng" description="12 tháng gần nhất">
-				<div className="p-4">
-					<div className="mb-3 flex flex-wrap items-center gap-4 text-[12.5px] font-medium text-[#475467]">
-						<span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#422afb]" /> Doanh thu</span>
-						<span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#f79009]" /> Giá vốn</span>
-						<span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#12b76a]" /> Lợi nhuận</span>
-						<span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#a3aed0]" /> Mua hàng</span>
+			<ReportCard
+				title="Doanh thu – Giá vốn – Lợi nhuận theo tháng"
+				description="12 tháng gần nhất"
+				action={
+					<div className="flex flex-wrap items-center gap-3 text-[12px] font-medium text-[#475467]">
+						<span className="inline-flex items-center gap-1.5">
+							<span className="h-2.5 w-2.5 rounded-full bg-[#3b82f6]" /> Doanh thu
+						</span>
+						<span className="inline-flex items-center gap-1.5">
+							<span className="h-2.5 w-2.5 rounded-full bg-[#f79009]" /> Giá vốn
+						</span>
+						<span className="inline-flex items-center gap-1.5">
+							<span className="h-2.5 w-2.5 rounded-full bg-[#12b76a]" /> Lợi nhuận
+						</span>
+						<span className="inline-flex items-center gap-1.5">
+							<span className="h-2.5 w-2.5 rounded-full bg-[#a3aed0]" /> Mua hàng
+						</span>
 					</div>
+				}
+			>
+				<div className="p-4">
 					<div className="h-80">
 						{chartData.length ? (
 							<ResponsiveContainer width="100%" height="100%">
@@ -125,8 +137,7 @@ export default function FinancialSummaryReport() {
 									<XAxis dataKey="label" tickLine={false} axisLine={{ stroke: "#e9edf7" }} tick={{ fontSize: 12, fill: "#a3aed0" }} />
 									<YAxis tickLine={false} axisLine={false} width={56} tick={{ fontSize: 12, fill: "#a3aed0" }} tickFormatter={v => `${Math.round(v / 1000000)}tr`} />
 									<Tooltip cursor={{ fill: "rgba(70,95,255,0.08)" }} contentStyle={{ borderRadius: 12, border: "1px solid #e9edf7", fontSize: 12 }} formatter={(v: any, name: any) => [`${formatNumber(Number(v))} ₫`, name]} />
-									<Legend />
-									<Bar dataKey="revenue" name="Doanh thu" fill="#422afb" radius={[6, 6, 0, 0]} maxBarSize={22} />
+									<Bar dataKey="revenue" name="Doanh thu" fill="#3b82f6" radius={[6, 6, 0, 0]} maxBarSize={22} />
 									<Bar dataKey="cogs" name="Giá vốn" fill="#f79009" radius={[6, 6, 0, 0]} maxBarSize={22} />
 									<Bar dataKey="profit" name="Lợi nhuận" fill="#12b76a" radius={[6, 6, 0, 0]} maxBarSize={22} />
 									<Bar dataKey="purchases" name="Mua hàng" fill="#a3aed0" radius={[6, 6, 0, 0]} maxBarSize={22} />

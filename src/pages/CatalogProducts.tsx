@@ -1,3 +1,4 @@
+import Combobox from "../components/Combobox";
 import React, { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -20,6 +21,7 @@ import toast from "../components/ui/toast";
 import { confirm } from "../components/ui/confirm";
 import ExcelJS from "exceljs";
 import ListToolbar from "../components/ListToolbar";
+import TablePagination from "../components/TablePagination";
 import type { FilterField, FilterValues } from "../components/FilterDrawer";
 import { saveAs } from "file-saver";
 import Button from "../components/ui/button";
@@ -846,7 +848,7 @@ export default function CatalogProducts({
 										onOpenImport?.();
 									}}
 								>
-									<Upload size={15} className="text-[#422afb]" /> Nhập từ Excel
+									<Upload size={15} className="text-[#3b82f6]" /> Nhập từ Excel
 								</button>
 							</div>
 						)}
@@ -924,308 +926,313 @@ export default function CatalogProducts({
 							<p>Chưa có hàng hóa nào</p>
 						</div>
 					) : (
-						<div>
-							{visibleRows.map(prod => {
-								const expanded = expandedId === prod.id;
-								const totalStock = prod.productpackagings.reduce(
-									(s, pk) =>
-										s +
-										pk.productwarehouses.reduce(
-											(ss, pw) => ss + (pw.stock_quantity ?? 0),
+						<div className="overflow-x-auto">
+							<table className="erp-table">
+								<thead>
+									<tr>
+										<th className="w-12"></th>
+										<th>Mã / Sản phẩm</th>
+										<th>Nhóm</th>
+										<th className="text-center">Quy cách</th>
+										<th className="text-right">Tồn kho</th>
+										<th>Trạng thái</th>
+										<th className="text-right">Thao tác</th>
+									</tr>
+								</thead>
+								<tbody>
+									{visibleRows.map(prod => {
+										const expanded = expandedId === prod.id;
+										const totalStock = prod.productpackagings.reduce(
+											(s, pk) =>
+												s +
+												pk.productwarehouses.reduce(
+													(ss, pw) => ss + (pw.stock_quantity ?? 0),
+													0,
+												),
 											0,
-										),
-									0,
-								);
-								const isHidden = prod.isActive === 0;
-								const isMaterial = prod.category === "MATERIAL";
-								const singlePackaging = isMaterial
-									? prod.productpackagings[0]
-									: undefined;
-								const singleStock = singlePackaging
-									? singlePackaging.productwarehouses.reduce(
-											(s, pw) => s + (pw.stock_quantity ?? 0),
-											0,
-										)
-									: 0;
-								return (
-									<div key={prod.id} className={isHidden ? "opacity-60" : ""}>
-										{/* Product row */}
-										<div
-											className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-slate-50 transition-colors select-none"
-											onClick={() =>
-												setExpandedId(prev =>
-													prev === prod.id ? null : prod.id,
+										);
+										const isHidden = prod.isActive === 0;
+										const isMaterial = prod.category === "MATERIAL";
+										const singlePackaging = isMaterial
+											? prod.productpackagings[0]
+											: undefined;
+										const singleStock = singlePackaging
+											? singlePackaging.productwarehouses.reduce(
+													(s, pw) => s + (pw.stock_quantity ?? 0),
+													0,
 												)
-											}
-										>
-											<div
-												className={`p-2 rounded-lg flex-shrink-0 ${isHidden ? "bg-slate-100" : "bg-[#e9e3ff]"}`}
-											>
-												<Package
-													size={16}
-													className={
-														isHidden ? "text-slate-400" : "text-[#422afb]"
-													}
-												/>
-											</div>
-											<div className="flex-1 min-w-0">
-												<div className="flex items-center gap-2 flex-wrap">
-													<span className="font-semibold text-slate-800">
-														{prod.name}
-													</span>
-													{prod.sku && (
-														<span className="text-xs text-slate-400 font-mono bg-slate-100 px-1.5 py-0.5 rounded">
-															{prod.sku}
-														</span>
-													)}
-													<span
-														className={`erp-badge ${catColor(prod.category)} text-[10px]`}
-													>
-														{catLabel(prod.category)}
-													</span>
-													{isHidden && (
-														<span className="erp-badge bg-slate-100 text-slate-500 text-[10px]">
-															Đã ẩn
-														</span>
-													)}
-												</div>
-												<div className="flex flex-wrap gap-x-4 mt-0.5 text-xs text-slate-400">
-													<span>
-														ĐVT:{" "}
-														<b className="text-slate-600">{prod.primaryUnit}</b>
-													</span>
-													{prod.defaultWarehouse && (
-														<span>
-															Kho:{" "}
-															<b className="text-slate-600">
-																{prod.defaultWarehouse.name}
-															</b>
-														</span>
-													)}
-													<span>VAT: {prod.vatRate}%</span>
-													{isMaterial && singlePackaging ? (
-														<>
-															<span>
-																SKU:{" "}
-																<b className="font-mono text-slate-600">
-																	{singlePackaging.sku || "—"}
-																</b>
-															</span>
-															{showPrices && (
-																<span>
-																	Giá mua:{" "}
-																	<b className="text-amber-700">
-																		{formatNumber(
-																			getPrice(singlePackaging.prices, "COST"),
-																		)}
-																	</b>
-																</span>
+											: 0;
+										return (
+											<React.Fragment key={prod.id}>
+												<tr className={isHidden ? "opacity-60" : ""}>
+													<td>
+														<button
+															type="button"
+															onClick={() =>
+																setExpandedId(prev =>
+																	prev === prod.id ? null : prod.id,
+																)
+															}
+															className="flex h-8 w-8 items-center justify-center rounded-full border border-[#e9edf7] text-[#707eae] transition-colors hover:border-[#d0dcfb] hover:bg-[#f7f9fe] hover:text-[#3b82f6]"
+															aria-label={expanded ? "Thu gọn" : "Mở rộng"}
+															title={expanded ? "Thu gọn" : "Mở rộng"}
+														>
+															{expanded ? (
+																<ChevronUp size={15} />
+															) : (
+																<ChevronDown size={15} />
 															)}
-															<span className="text-teal-600 font-semibold">
-																Tồn: {formatNumber(singleStock)}{" "}
-																{singlePackaging.unit}
+														</button>
+													</td>
+													<td>
+														<div className="flex items-center gap-3">
+															<span
+																className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+																	isHidden
+																		? "bg-slate-100 text-slate-400"
+																		: "bg-[#eff6ff] text-[#3b82f6]"
+																}`}
+															>
+																<Package size={16} />
 															</span>
-															{/* <span className="rounded bg-orange-50 px-1.5 text-orange-700">
-																1 quy cách duy nhất
-															</span> */}
-														</>
-													) : (
-														<>
-															<span className="text-teal-600 font-semibold">
-																Tồn: {formatNumber(totalStock)}
-															</span>
-															<span>
-																{prod.productpackagings.length} quy cách
-															</span>
-														</>
-													)}
-												</div>
-											</div>
-											<div className="flex items-center gap-1 flex-shrink-0">
-												<button
-													title={isHidden ? "Kích hoạt" : "Ẩn sản phẩm"}
-													className="erp-icon-btn"
-													onClick={e => {
-														e.stopPropagation();
-														toggleProduct.mutate({
-															id: prod.id,
-															isActive: !isHidden,
-														});
-													}}
-												>
-													{isHidden ? <Eye size={15} /> : <EyeOff size={15} />}
-												</button>
-												<button
-													title="Sửa sản phẩm"
-													className="erp-icon-btn"
-													onClick={e => openEditProduct(prod, e)}
-												>
-													<Edit size={14} />
-												</button>
-												{prod.category !== "MATERIAL" && (
-													<button
-														title="Thêm quy cách"
-														className="erp-icon-btn text-teal-600"
-														onClick={e => openAddPkg(prod.id, e)}
-													>
-														<Plus size={14} />
-													</button>
-												)}
-												{expanded ? (
-													<ChevronUp size={15} className="text-slate-400" />
-												) : (
-													<ChevronDown size={15} className="text-slate-400" />
-												)}
-											</div>
-										</div>
-
-										{/* Packagings expanded */}
-										{expanded && (
-											<div className="border-t border-slate-100 bg-slate-50/60">
-												<table className="erp-table text-xs">
-													<thead>
-														<tr>
-															<th>Quy cách / SKU</th>
-															{showPrices &&
-																PRICE_TYPES.map(t => (
-																	<th key={t.key} className="text-right">
-																		{t.label}
-																	</th>
-																))}
-															<th>Kho</th>
-															<th className="text-right">Tồn</th>
-															<th className="text-right">Tồn min</th>
-															<th>Trạng thái</th>
-															<th></th>
-														</tr>
-													</thead>
-													<tbody>
-														{prod.productpackagings.map(pk => {
-															const pkStock = pk.productwarehouses.reduce(
-																(s, pw) => s + (pw.stock_quantity ?? 0),
-																0,
-															);
-															const underMin =
-																(pk.min_stock ?? 0) > 0 &&
-																pkStock < (pk.min_stock ?? 0);
-															return (
-																<tr
-																	key={pk.id}
-																	className={
-																		pk.isActive === 0 ? "opacity-40" : ""
-																	}
+															<div className="min-w-0">
+																<b className="block truncate text-[13.5px]">
+																	{prod.name}
+																</b>
+																<small className="text-[11.5px] text-[#a3aed0]">
+																	{prod.sku || "Chưa có SKU"} · ĐVT:{" "}
+																	{prod.primaryUnit} · VAT: {prod.vatRate}%
+																</small>
+															</div>
+														</div>
+													</td>
+													<td>
+														<span
+															className={`erp-badge ${catColor(prod.category)} text-[10px]`}
+														>
+															{catLabel(prod.category)}
+														</span>
+													</td>
+													<td className="text-center text-[12.5px] font-semibold text-[#707eae]">
+														{prod.productpackagings.length}
+													</td>
+													<td className="text-right text-[13px] font-bold text-teal-600">
+														{formatNumber(isMaterial ? singleStock : totalStock)}
+													</td>
+													<td>
+														<span
+															className={`erp-badge ${
+																isHidden
+																	? "bg-slate-100 text-slate-500"
+																	: "bg-emerald-50 text-emerald-600"
+															} text-[10px]`}
+														>
+															{isHidden ? "Đã ẩn" : "Đang bán"}
+														</span>
+													</td>
+													<td className="text-right">
+														<div className="flex items-center justify-end gap-1">
+															<button
+																title={isHidden ? "Kích hoạt" : "Ẩn sản phẩm"}
+																className="erp-icon-btn"
+																onClick={e => {
+																	e.stopPropagation();
+																	toggleProduct.mutate({
+																		id: prod.id,
+																		isActive: !isHidden,
+																	});
+																}}
+															>
+																{isHidden ? (
+																	<Eye size={15} />
+																) : (
+																	<EyeOff size={15} />
+																)}
+															</button>
+															<button
+																title="Sửa sản phẩm"
+																className="erp-icon-btn"
+																onClick={e => openEditProduct(prod, e)}
+															>
+																<Edit size={14} />
+															</button>
+															{prod.category !== "MATERIAL" && (
+																<button
+																	title="Thêm quy cách"
+																	className="erp-icon-btn text-teal-600"
+																	onClick={e => openAddPkg(prod.id, e)}
 																>
-																	<td>
-																		<b>{pk.name}</b>
-																		{pk.sku && (
-																			<small className="font-mono text-slate-400">
-																				{pk.sku}
-																			</small>
-																		)}
-																		{pk.barcode && (
-																			<small className="flex items-center gap-1 text-slate-400">
-																				<Tag size={9} />
-																				{pk.barcode}
-																			</small>
-																		)}
-																	</td>
-																	{showPrices &&
-																		PRICE_TYPES.map(t => (
-																			<td
-																				key={t.key}
-																				className={`text-right font-semibold ${t.cls}`}
-																			>
-																				{formatNumber(getPrice(pk.prices, t.key))}
-																			</td>
-																		))}
-																	<td>
-																		{pk.warehouse?.name ?? (
-																			<span className="text-slate-300">—</span>
-																		)}
-																	</td>
-																	<td
-																		className={`text-right font-semibold ${underMin ? "text-red-600" : ""}`}
-																	>
-																		{formatNumber(pkStock)} {pk.unit}
-																		{underMin && (
-																			<AlertTriangle
-																				size={11}
-																				className="inline ml-1 text-amber-500"
-																			/>
-																		)}
-																	</td>
-																	<td className="text-right text-slate-400">
-																		{pk.min_stock ?? 0}
-																	</td>
-																	<td>
-																		<span
-																			className={`erp-badge ${pk.isActive !== 0 ? "bg-teal-100 text-teal-700" : "bg-slate-100 text-slate-500"}`}
-																		>
-																			{pk.isActive !== 0 ? "Đang bán" : "Đã ẩn"}
-																		</span>
-																	</td>
-																	<td>
-																		<div className="flex gap-1 justify-end">
-																			<button
-																				className="erp-icon-btn"
-																				onClick={() => openEditPkg(pk)}
-																			>
-																				<Edit size={13} />
-																			</button>
-																			<button
-																				className="erp-icon-btn text-red-500"
-																				onClick={async () => {
-																					if (
-																						await confirm(
-																							`Xóa quy cách "${pk.name}"?`,
-																						)
-																					)
-																						deletePkg.mutate(pk.id);
-																				}}
-																			>
-																				<Trash2 size={13} />
-																			</button>
-																		</div>
-																	</td>
-																</tr>
-															);
-														})}
-													</tbody>
-												</table>
-											</div>
-										)}
-									</div>
-								);
-							})}
+																	<Plus size={14} />
+																</button>
+															)}
+														</div>
+													</td>
+												</tr>
+												{expanded && (
+													<tr>
+														<td colSpan={7} className="bg-[#f8fafc] p-0">
+															<div className="border-y border-[#eef2fb] px-5 py-4">
+																<div className="mb-2 flex flex-wrap items-center gap-3 text-[11.5px] text-[#707eae]">
+																	<span>
+																		Kho mặc định:{" "}
+																		<b className="text-[#1b2559]">
+																			{prod.defaultWarehouse?.name || "—"}
+																		</b>
+																	</span>
+																	<span>·</span>
+																	<span>
+																		<b className="text-[#1b2559]">
+																			{prod.productpackagings.length}
+																		</b>{" "}
+																		quy cách
+																	</span>
+																</div>
+																<table className="erp-table text-xs">
+																	<thead>
+																		<tr>
+																			<th>Quy cách / SKU</th>
+																			{showPrices &&
+																				PRICE_TYPES.map(t => (
+																					<th
+																						key={t.key}
+																						className="text-right"
+																					>
+																						{t.label}
+																					</th>
+																				))}
+																			<th>Kho</th>
+																			<th className="text-right">Tồn</th>
+																			<th className="text-right">Tồn min</th>
+																			<th>Trạng thái</th>
+																			<th></th>
+																		</tr>
+																	</thead>
+																	<tbody>
+																		{prod.productpackagings.map(pk => {
+																			const pkStock =
+																				pk.productwarehouses.reduce(
+																					(s, pw) =>
+																						s + (pw.stock_quantity ?? 0),
+																					0,
+																				);
+																			const underMin =
+																				(pk.min_stock ?? 0) > 0 &&
+																				pkStock < (pk.min_stock ?? 0);
+																			return (
+																				<tr
+																					key={pk.id}
+																					className={
+																						pk.isActive === 0 ? "opacity-40" : ""
+																					}
+																				>
+																					<td>
+																						<b>{pk.name}</b>
+																						{pk.sku && (
+																							<small className="font-mono text-slate-400">
+																								{pk.sku}
+																							</small>
+																						)}
+																						{pk.barcode && (
+																							<small className="flex items-center gap-1 text-slate-400">
+																								<Tag size={9} />
+																								{pk.barcode}
+																							</small>
+																						)}
+																					</td>
+																					{showPrices &&
+																						PRICE_TYPES.map(t => (
+																							<td
+																								key={t.key}
+																								className={`text-right font-semibold ${t.cls}`}
+																							>
+																								{formatNumber(
+																									getPrice(pk.prices, t.key),
+																								)}
+																							</td>
+																						))}
+																					<td>
+																						{pk.warehouse?.name ?? (
+																							<span className="text-slate-300">
+																								—
+																							</span>
+																						)}
+																					</td>
+																					<td
+																						className={`text-right font-semibold ${
+																							underMin ? "text-red-600" : ""
+																						}`}
+																					>
+																						{formatNumber(pkStock)} {pk.unit}
+																						{underMin && (
+																							<AlertTriangle
+																								size={11}
+																								className="ml-1 inline text-amber-500"
+																							/>
+																						)}
+																					</td>
+																					<td className="text-right text-slate-400">
+																						{pk.min_stock ?? 0}
+																					</td>
+																					<td>
+																						<span
+																							className={`erp-badge ${
+																								pk.isActive !== 0
+																									? "bg-teal-100 text-teal-700"
+																									: "bg-slate-100 text-slate-500"
+																							}`}
+																						>
+																							{pk.isActive !== 0
+																								? "Đang bán"
+																								: "Đã ẩn"}
+																						</span>
+																					</td>
+																					<td>
+																						<div className="flex justify-end gap-1">
+																							<button
+																								className="erp-icon-btn"
+																								onClick={() => openEditPkg(pk)}
+																							>
+																								<Edit size={13} />
+																							</button>
+																							<button
+																								className="erp-icon-btn text-red-500"
+																								onClick={async () => {
+																									if (
+																										await confirm(
+																											`Xóa quy cách "${pk.name}"?`,
+																										)
+																									)
+																										deletePkg.mutate(pk.id);
+																								}}
+																							>
+																								<Trash2 size={13} />
+																							</button>
+																						</div>
+																					</td>
+																				</tr>
+																			);
+																		})}
+																	</tbody>
+																</table>
+															</div>
+														</td>
+													</tr>
+												)}
+											</React.Fragment>
+										);
+									})}
+								</tbody>
+							</table>
 						</div>
 					)}
 
-					<div className="erp-pagination">
-						<span className="text-slate-500">
-							Tổng số:{" "}
-							<b className="text-slate-800">{meta?.total ?? rows.length}</b> sản
-							phẩm
-							{meta ? <> · Hiển thị {rows.length} dòng trang này</> : null}
-						</span>
-						<span className="flex-1" />
-						<button
-							className="erp-btn"
-							disabled={page <= 1}
-							onClick={() => setPage(p => p - 1)}
-						>
-							Trước
-						</button>
-						<span>
-							Trang {page}/{meta?.totalPages ?? 1}
-						</span>
-						<button
-							className="erp-btn"
-							disabled={!meta || page >= meta.totalPages}
-							onClick={() => setPage(p => p + 1)}
-						>
-							Sau
-						</button>
-					</div>
+					<TablePagination
+						total={Number(meta?.total ?? rows.length)}
+						page={page}
+						pageSize={Number(meta?.limit ?? 20)}
+						onPageChange={setPage}
+						itemLabel="sản phẩm"
+					/>
 				</Card>
 			)}
 
@@ -1308,7 +1315,7 @@ export default function CatalogProducts({
 									</span>
 									<button
 										type="button"
-										className="text-xs font-semibold text-[#422afb] hover:underline"
+										className="text-xs font-semibold text-[#3b82f6] hover:underline"
 										onClick={() =>
 											setProductForm({
 												...productForm,
@@ -1406,7 +1413,7 @@ export default function CatalogProducts({
 								<div className="grid gap-4 md:grid-cols-3">
 									<label className="text-[13px] font-medium text-slate-700">
 										<span className="mb-1 block">Nhóm VTHH</span>
-										<select
+										<Combobox
 											value={productForm.category}
 											onChange={e => {
 												const nextCategory = e.target.value;
@@ -1431,11 +1438,11 @@ export default function CatalogProducts({
 													{c.label}
 												</option>
 											))}
-										</select>
+										</Combobox>
 									</label>
 									<label className="text-[13px] font-medium text-slate-700">
 										<span className="mb-1 block">Đơn vị tính chính</span>
-										<select
+										<Combobox
 											value={productForm.primaryUnit}
 											onChange={e =>
 												setProductForm(
@@ -1460,7 +1467,7 @@ export default function CatalogProducts({
 													{unit}
 												</option>
 											))}
-										</select>
+										</Combobox>
 									</label>
 									<label className="text-[13px] font-medium text-slate-700">
 										<span className="mb-1 block">Hạn sử dụng</span>
@@ -1476,7 +1483,7 @@ export default function CatalogProducts({
 												placeholder=""
 												className="w-full rounded border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-500"
 											/>
-											<select
+											<Combobox
 												value={productForm.warrantyUnit}
 												onChange={e =>
 													setProductForm({
@@ -1489,7 +1496,7 @@ export default function CatalogProducts({
 												<option>Tháng</option>
 												<option>Năm</option>
 												<option>Ngày</option>
-											</select>
+											</Combobox>
 										</div>
 									</label>
 								</div>
@@ -1535,7 +1542,7 @@ export default function CatalogProducts({
 									<div className="grid gap-4 md:grid-cols-2">
 										<label className="text-[13px] font-medium text-slate-700">
 											<span className="mb-1 block">Kho mặc định</span>
-											<select
+											<Combobox
 												value={
 													productForm.defaultWarehouseId ??
 													productForm.packaging.warehouseId ??
@@ -1563,7 +1570,7 @@ export default function CatalogProducts({
 														{w.name}
 													</option>
 												))}
-											</select>
+											</Combobox>
 										</label>
 										<label className="text-[13px] font-medium text-slate-700">
 											<span className="mb-1 block">Thuế GTGT (%)</span>
@@ -1968,7 +1975,7 @@ export default function CatalogProducts({
 																					),
 																				);
 																				return (
-																					<select
+																					<Combobox
 																						value={line.unit || materialUnit}
 																						title={
 																							line.materialUnit ||
@@ -1999,7 +2006,7 @@ export default function CatalogProducts({
 																								{unit}
 																							</option>
 																						))}
-																					</select>
+																					</Combobox>
 																				);
 																			})()}
 																		</td>
@@ -2237,7 +2244,7 @@ export default function CatalogProducts({
 									</label>
 									<label className="text-[13px] font-medium text-slate-700">
 										<span className="mb-1 block">Kho mặc định</span>
-										<select
+										<Combobox
 											value={pkgForm.warehouseId ?? ""}
 											onChange={e =>
 												setPkgForm({
@@ -2255,7 +2262,7 @@ export default function CatalogProducts({
 													{w.name}
 												</option>
 											))}
-										</select>
+										</Combobox>
 									</label>
 									<label className="text-[13px] font-medium text-slate-700">
 										<span className="mb-1 block">Mã vạch</span>

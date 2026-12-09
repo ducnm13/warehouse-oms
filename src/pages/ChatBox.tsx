@@ -1,3 +1,4 @@
+import Combobox from "../components/Combobox";
 /* Lucian UX/UI Prompt #078 + #077 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#078 */
 // Chat nội bộ realtime (polling): hội thoại, tin nhắn, trả lời (vuốt), reaction,
 // đang gõ / online. Dữ liệu thật từ /api/v1/chat.
@@ -8,10 +9,13 @@ import React, {
 	useRef,
 	useState,
 } from "react";
-import { MessageCirclePlus, Undo2, Users, X } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { ImagePlus, Loader2, MessageCirclePlus, Search, Undo2, Users, X } from "lucide-react";
 import toast from "../components/ui/toast";
 import { confirm } from "../components/ui/confirm";
 import { apiV1 } from "../lib/apiV1";
+import { resolveUserAvatar } from "../lib/avatar";
+import { compressImageForChat } from "../lib/imageCompress";
 import { getSocket } from "../lib/socket";
 import "../components/chatbox.css";
 
@@ -19,6 +23,7 @@ interface Participant {
 	id: number;
 	name: string;
 	avatarUrl: string | null;
+	gender: "MALE" | "FEMALE" | null;
 }
 interface LastMessage {
 	id: number;
@@ -31,6 +36,7 @@ interface Conversation {
 	name: string;
 	isGroup: boolean;
 	avatarUrl: string | null;
+	gender: "MALE" | "FEMALE" | null;
 	participants: Participant[];
 	lastMessage: LastMessage | null;
 	unread: number;
@@ -87,13 +93,46 @@ const fmtTime = (iso: string) => {
 	return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} ${d.getDate()}/${d.getMonth() + 1}`;
 };
 
-const initials = (name: string) =>
-	name
-		.trim()
-		.split(/\s+/)
-		.slice(-2)
-		.map(w => w.charAt(0).toUpperCase())
-		.join("") || "?";
+const fmtListTime = (iso?: string) => {
+	if (!iso) return "";
+	const d = new Date(iso);
+	if (Number.isNaN(d.getTime())) return "";
+	const now = new Date();
+	const time = `${String(d.getHours()).padStart(2, "0")}:${String(
+		d.getMinutes(),
+	).padStart(2, "0")}`;
+	const sameDay =
+		d.getDate() === now.getDate() &&
+		d.getMonth() === now.getMonth() &&
+		d.getFullYear() === now.getFullYear();
+	if (sameDay) return time;
+	const days = Math.floor((now.getTime() - d.getTime()) / 86_400_000);
+	if (days >= 0 && days < 6) {
+		return ["CN", "T2", "T3", "T4", "T5", "T6", "T7"][d.getDay()];
+	}
+	return `${String(d.getDate()).padStart(2, "0")}/${String(
+		d.getMonth() + 1,
+	).padStart(2, "0")}`;
+};
+
+const IMAGE_PREFIX = "[[img]]";
+
+/** Tách tin nhắn ảnh: dòng đầu là marker + URL, phần còn lại là chú thích. */
+function messageParts(body: string) {
+	if (!body.startsWith(IMAGE_PREFIX)) return { image: null, text: body };
+	const [first, ...rest] = body.split("\n");
+	return {
+		image: first.slice(IMAGE_PREFIX.length).trim() || null,
+		text: rest.join("\n").trim(),
+	};
+}
+
+function previewOf(body: string) {
+	const parts = messageParts(body);
+	if (!parts.image) return parts.text;
+	return parts.text || "Đã gửi một ảnh";
+}
+
 
 export default function ChatBox({
 	initialActiveId,
@@ -113,14 +152,20 @@ export default function ChatBox({
 	}, []);
 	const meId = Number(me.id) || 0;
 
+	const [searchParams] = useSearchParams();
+	const queryConversationId = Number(searchParams.get("c")) || 0;
+
 	const [conversations, setConversations] = useState<Conversation[]>([]);
+	const [conversationSearch, setConversationSearch] = useState("");
 	const [activeId, setActiveId] = useState<number | null>(
-		initialActiveId || null,
+		initialActiveId || queryConversationId || null,
 	);
 	const [messages, setMessages] = useState<ChatMsg[]>([]);
 	const [hasMore, setHasMore] = useState(false);
 	const [loadingMore, setLoadingMore] = useState(false);
 	const [composer, setComposer] = useState("");
+	const [pendingImage, setPendingImage] = useState<string | null>(null);
+	const [uploadingImage, setUploadingImage] = useState(false);
 	const [replyTo, setReplyTo] = useState<ChatMsg | null>(null);
 	const [typing, setTyping] = useState<PresenceUser[]>([]);
 	const [online, setOnline] = useState<PresenceUser[]>([]);
@@ -133,10 +178,21 @@ export default function ChatBox({
 
 	const logRef = useRef<HTMLDivElement>(null);
 	const inputRef = useRef<HTMLInputElement>(null);
+	const fileInputRef = useRef<HTMLInputElement>(null);
 	const lastTypingSent = useRef(0);
 	const stickBottom = useRef(true);
 
+	// Chọn hội thoại từ dropdown trên header: /chat?c=<id>
+	useEffect(() => {
+		if (queryConversationId) setActiveId(queryConversationId);
+	}, [queryConversationId]);
+
 	const active = conversations.find(c => c.id === activeId) || null;
+	const visibleConversations = conversations.filter(conversation =>
+		conversation.name
+			.toLowerCase()
+			.includes(conversationSearch.trim().toLowerCase()),
+	);
 	const activeIdRef = useRef<number | null>(activeId);
 	activeIdRef.current = activeId;
 	const conversationsRef = useRef<Conversation[]>(conversations);
@@ -234,6 +290,7 @@ export default function ChatBox({
 		}
 		setReplyTo(null);
 		setReactFor(null);
+		setPendingImage(null);
 		stickBottom.current = true;
 		let cancelled = false;
 		(async () => {
@@ -409,12 +466,50 @@ export default function ChatBox({
 		}).catch(() => {});
 	};
 
+	const attachImage = useCallback(async (file: File | Blob) => {
+		if (!file.type.startsWith("image/")) {
+			toast.error("Chỉ hỗ trợ ảnh");
+			return;
+		}
+		setUploadingImage(true);
+		try {
+			const dataUrl = await compressImageForChat(file);
+			const res = await apiV1<{ url: string }>("/api/chat/upload", {
+				method: "POST",
+				body: JSON.stringify({ dataUrl }),
+			});
+			if (!res.data?.url) throw new Error("Không tải được ảnh");
+			setPendingImage(res.data.url);
+		} catch (err) {
+			toast.error(
+				err instanceof Error ? err.message : "Không gửi được ảnh",
+			);
+		} finally {
+			setUploadingImage(false);
+		}
+	}, []);
+
+	const handlePaste = (e: React.ClipboardEvent<HTMLElement>) => {
+		if (!activeIdRef.current) return;
+		const items = Array.from(e.clipboardData?.items || []);
+		const imageItem = items.find(
+			item => item.kind === "file" && item.type.startsWith("image/"),
+		);
+		if (!imageItem) return;
+		e.preventDefault();
+		e.stopPropagation();
+		const file = imageItem.getAsFile();
+		if (file) void attachImage(file);
+	};
+
 	const send = async (e?: React.FormEvent) => {
 		e?.preventDefault();
-		const body = composer.trim();
-		if (!body || !activeId) return;
+		const text = composer.trim();
+		const image = pendingImage;
+		if ((!text && !image) || !activeId || uploadingImage) return;
 		const quote = replyTo;
 		setComposer("");
+		setPendingImage(null);
 		setReplyTo(null);
 		try {
 			const res = await apiV1<ChatMsg>(
@@ -422,7 +517,9 @@ export default function ChatBox({
 				{
 					method: "POST",
 					body: JSON.stringify({
-						body,
+						body: image
+							? `${IMAGE_PREFIX}${image}${text ? `\n${text}` : ""}`
+							: text,
 						replyToId: quote ? quote.id : undefined,
 					}),
 				},
@@ -437,7 +534,8 @@ export default function ChatBox({
 			toast.error(
 				err instanceof Error ? err.message : "Không gửi được tin nhắn",
 			);
-			setComposer(body);
+			setComposer(text);
+			setPendingImage(image);
 			if (quote) setReplyTo(quote);
 		}
 	};
@@ -636,13 +734,22 @@ export default function ChatBox({
 				</div>
 			)}
 			<div
-				className={`u078 u078-page${embedded && activeId ? " thread-open" : ""}`}
+				className={`u078 u078-page${activeId ? " thread-open" : ""}`}
 			>
 				{/* ── cột hội thoại ── */}
 				<div className="u078-side">
-					<h3>Hội thoại</h3>
+					<div className="u078-search">
+						<Search size={16} />
+						<input
+							value={conversationSearch}
+							onChange={event => setConversationSearch(event.target.value)}
+							placeholder="Tìm kiếm..."
+							aria-label="Tìm kiếm hội thoại"
+						/>
+					</div>
+					<h3>Tin nhắn</h3>
 					<div className="u078-clist">
-						{conversations.map(c => (
+						{visibleConversations.map(c => (
 							<button
 								key={c.id}
 								type="button"
@@ -650,30 +757,43 @@ export default function ChatBox({
 								onClick={() => setActiveId(c.id)}
 							>
 								<span className="u078-av" aria-hidden="true">
-									{c.avatarUrl ? (
-										<img src={c.avatarUrl} alt="" />
-									) : (
-										initials(c.name)
-									)}
+									<img
+										src={resolveUserAvatar({
+											avatarUrl: c.avatarUrl,
+											gender: c.gender,
+										})}
+										alt=""
+									/>
 								</span>
-								<span className="min-w-0 flex-1">
+								<span className="u078-c-main">
 									<b>{c.name}</b>
 									<small>
-										{c.lastMessage ? c.lastMessage.body : "Chưa có tin nhắn"}
+										{c.lastMessage
+											? previewOf(c.lastMessage.body)
+											: "Chưa có tin nhắn"}
 									</small>
 								</span>
-								{c.unread > 0 && (
-									<span className="u078-badge">
-										{c.unread > 99 ? "99+" : c.unread}
-									</span>
-								)}
+								<span className="u078-c-side">
+									<time className="u078-c-time">
+										{fmtListTime(c.lastMessage?.createdAt)}
+									</time>
+									{c.unread > 0 ? (
+										<span className="u078-badge">
+											{c.unread > 99 ? "99+" : c.unread}
+										</span>
+									) : (
+										<span className="u078-dot" aria-hidden="true" />
+									)}
+								</span>
 							</button>
 						))}
-						{!conversations.length && (
+						{!visibleConversations.length && (
 							<p className="u078-empty">
-								Chưa có hội thoại nào.
+								{conversationSearch
+									? "Không tìm thấy hội thoại phù hợp."
+									: "Chưa có hội thoại nào."}
 								<br />
-								Bấm “Đoạn chat mới” để bắt đầu.
+								{!conversationSearch && "Bấm “Đoạn chat mới” để bắt đầu."}
 							</p>
 						)}
 					</div>
@@ -685,26 +805,26 @@ export default function ChatBox({
 						<p className="u078-empty">Chọn một hội thoại để nhắn tin.</p>
 					</div>
 				) : (
-					<div className="u078 u078-thread">
+					<div className="u078 u078-thread" onPaste={handlePaste}>
 						<div className="u078-top">
-							{embedded && (
-								<button
-									type="button"
-									className="u078-back"
-									aria-label="Về danh sách"
-									onClick={() => setActiveId(null)}
-								>
-									<svg viewBox="0 0 16 16" aria-hidden="true">
-										<path d="M10 3.5L5.5 8l4.5 4.5" />
-									</svg>
-								</button>
-							)}
+							<button
+								type="button"
+								className={`u078-back${embedded ? "" : " u078-back-page"}`}
+								aria-label="Về danh sách"
+								onClick={() => setActiveId(null)}
+							>
+								<svg viewBox="0 0 16 16" aria-hidden="true">
+									<path d="M10 3.5L5.5 8l4.5 4.5" />
+								</svg>
+							</button>
 							<span className="u078-av" aria-hidden="true">
-								{active.avatarUrl ? (
-									<img src={active.avatarUrl} alt="" />
-								) : (
-									initials(active.name)
-								)}
+								<img
+									src={resolveUserAvatar({
+										avatarUrl: active.avatarUrl,
+										gender: active.gender,
+									})}
+									alt=""
+								/>
 							</span>
 							<span className="min-w-0 flex-1">
 								<b>{active.name}</b>
@@ -788,7 +908,9 @@ export default function ChatBox({
 												? "chính bạn"
 												: replyTo?.senderName}
 										</b>
-										<em>{replyTo?.body}</em>
+										<em>
+											{replyTo ? previewOf(replyTo.body) : ""}
+										</em>
 									</span>
 									<button
 										type="button"
@@ -805,36 +927,82 @@ export default function ChatBox({
 							</div>
 						</div>
 
-						<form className="u078-bar" onSubmit={send}>
+						<form
+							className="u078-bar"
+							onSubmit={send}
+							onPaste={handlePaste}
+						>
+							{pendingImage && (
+								<div className="u078-attach">
+									<img src={pendingImage} alt="Ảnh sắp gửi" />
+									<button
+										type="button"
+										aria-label="Bỏ ảnh"
+										onClick={() => setPendingImage(null)}
+									>
+										<X size={12} />
+									</button>
+								</div>
+							)}
+							<div className="u078-bar-row">
+								<button
+									type="button"
+									className="u078-attach-btn"
+									title="Gửi ảnh (hoặc dán ảnh từ clipboard)"
+									aria-label="Gửi ảnh"
+									disabled={uploadingImage}
+									onClick={() => fileInputRef.current?.click()}
+								>
+									{uploadingImage ? (
+										<Loader2 size={18} className="animate-spin" />
+									) : (
+										<ImagePlus size={18} />
+									)}
+								</button>
+								<input
+									ref={inputRef}
+									className="u078-in"
+									type="text"
+									placeholder="Nhắn tin hoặc dán ảnh..."
+									aria-label="Nhắn tin"
+									autoComplete="off"
+									value={composer}
+									onChange={e => {
+										setComposer(e.target.value);
+										sendTyping();
+									}}
+									onKeyDown={e => {
+										if (e.key === "Escape" && replyTo) {
+											e.preventDefault();
+											setReplyTo(null);
+										}
+									}}
+								/>
+								<button
+									type="submit"
+									className={`u078-send${
+										composer.trim() || pendingImage ? " go" : ""
+									}`}
+									aria-label="Gửi tin nhắn"
+									title="Gửi tin nhắn"
+									disabled={uploadingImage}
+								>
+									<svg className="s" viewBox="0 0 20 20" aria-hidden="true">
+										<path d="M3.5 10L16.5 3.5 12 16.5 9.5 11z" />
+									</svg>
+								</button>
+							</div>
 							<input
-								ref={inputRef}
-								className="u078-in"
-								type="text"
-								placeholder="Nhắn tin..."
-								aria-label="Nhắn tin"
-								autoComplete="off"
-								value={composer}
+								ref={fileInputRef}
+								type="file"
+								accept="image/*"
+								style={{ display: "none" }}
 								onChange={e => {
-									setComposer(e.target.value);
-									sendTyping();
-								}}
-								onKeyDown={e => {
-									if (e.key === "Escape" && replyTo) {
-										e.preventDefault();
-										setReplyTo(null);
-									}
+									const file = e.target.files?.[0];
+									if (file) void attachImage(file);
+									e.target.value = "";
 								}}
 							/>
-							<button
-								type="submit"
-								className={`u078-send${composer.trim() ? " go" : ""}`}
-								aria-label="Gửi tin nhắn"
-								title="Gửi tin nhắn"
-							>
-								<svg className="s" viewBox="0 0 20 20" aria-hidden="true">
-									<path d="M3.5 10L16.5 3.5 12 16.5 9.5 11z" />
-								</svg>
-							</button>
 						</form>
 					</div>
 				)}
@@ -974,7 +1142,7 @@ export default function ChatBox({
 											style={{ width: 28, height: 28, fontSize: 12 }}
 											aria-hidden="true"
 										>
-											{initials(me.fullName || me.username || "?")}
+											<img src={resolveUserAvatar(me)} alt="" />
 										</span>
 										<span>
 											{me.fullName || me.username} <small>· bạn</small>
@@ -987,11 +1155,14 @@ export default function ChatBox({
 												style={{ width: 28, height: 28, fontSize: 12 }}
 												aria-hidden="true"
 											>
-												{p.avatarUrl ? (
-													<img src={p.avatarUrl} alt="" />
-												) : (
-													initials(p.name)
-												)}
+												<img
+													src={resolveUserAvatar({
+														id: p.id,
+														avatarUrl: p.avatarUrl,
+														gender: p.gender,
+													})}
+													alt=""
+												/>
 											</span>
 											<span>{p.name}</span>
 											<button
@@ -1019,7 +1190,7 @@ export default function ChatBox({
 									Thêm thành viên
 								</span>
 								<div className="flex gap-2">
-									<select
+									<Combobox
 										value={addPick ?? ""}
 										onChange={e =>
 											setAddPick(e.target.value ? Number(e.target.value) : null)
@@ -1040,7 +1211,7 @@ export default function ChatBox({
 													{u.fullName} (@{u.username})
 												</option>
 											))}
-									</select>
+									</Combobox>
 									<button
 										type="button"
 										className="erp-btn shrink-0"
@@ -1106,6 +1277,7 @@ function MessageRow({
 	const rowRef = useRef<HTMLDivElement>(null);
 	const [drag, setDrag] = useState(false);
 	const gesture = useRef({ down: false, sx: 0, dx: 0 });
+	const parts = messageParts(msg.body);
 
 	const endGesture = () => {
 		const g = gesture.current;
@@ -1121,10 +1293,10 @@ function MessageRow({
 	};
 
 	return (
-		<div>
+		<div className="u078-row">
 			<div
 				ref={rowRef}
-				className={`u078-m${mine ? " me" : ""}${drag ? " drag" : ""}${fresh ? " in" : ""}`}
+				className={`u078-m${mine ? " me" : ""}${drag ? " drag" : ""}${fresh ? " in" : ""}${parts.image ? " has-img" : ""}`}
 				onAnimationEnd={e => {
 					if ((e.target as HTMLElement).classList.contains("u078-m"))
 						onArrived(msg.id);
@@ -1170,10 +1342,34 @@ function MessageRow({
 					{msg.replyTo && (
 						<span className="u078-q">
 							<b>{msg.replyTo.senderName}</b>
-							<span>{msg.replyTo.body}</span>
+							<span>{previewOf(msg.replyTo.body)}</span>
 						</span>
 					)}
-					{msg.body}
+					{parts.image && (
+						<a
+							className="u078-img-link"
+							href={parts.image}
+							target="_blank"
+							rel="noreferrer"
+							title="Mở ảnh gốc"
+							onClick={event => {
+								event.preventDefault();
+								window.open(
+									parts.image as string,
+									"_blank",
+									"noopener,noreferrer",
+								);
+							}}
+						>
+							<img
+								className="u078-img"
+								src={parts.image}
+								alt="Ảnh đính kèm"
+								loading="lazy"
+							/>
+						</a>
+					)}
+					{parts.text && <span className="u078-text">{parts.text}</span>}
 					<span className="u078-meta">{fmtTime(msg.createdAt)}</span>
 				</span>
 				{!mine && (

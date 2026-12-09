@@ -47,7 +47,7 @@ export const chatService = {
       include: {
         chat_conversations: {
           include: {
-            chat_participants: { include: { users: { select: { id: true, fullName: true, username: true, avatarUrl: true } } } },
+            chat_participants: { include: { users: { select: { id: true, fullName: true, username: true, avatarUrl: true, gender: true } } } },
             chat_messages: { orderBy: { id: "desc" }, take: 1 },
           },
         },
@@ -87,7 +87,8 @@ export const chatService = {
         name: displayName,
         isGroup: Boolean(conv.isGroup),
         avatarUrl: conv.isGroup ? null : others[0]?.avatarUrl || null,
-        participants: others.map(u => ({ id: u.id, name: u.fullName || u.username, avatarUrl: u.avatarUrl || null })),
+        gender: conv.isGroup ? null : others[0]?.gender || null,
+        participants: others.map(u => ({ id: u.id, name: u.fullName || u.username, avatarUrl: u.avatarUrl || null, gender: u.gender || null })),
         lastMessage: last ? { id: last.id, body: last.body, senderId: last.senderId, createdAt: last.createdAt } : null,
         unread,
       });

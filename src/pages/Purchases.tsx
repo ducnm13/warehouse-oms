@@ -1,3 +1,4 @@
+import Combobox from "../components/Combobox";
 import React, { useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -43,6 +44,7 @@ import TableActions from "../components/TableActions";
 import DetailOptionsMenu from "../components/DetailOptionsMenu";
 import { EntityHistoryButton } from "../components/EntityHistoryButton";
 import ListToolbar from "../components/ListToolbar";
+import TablePagination from "../components/TablePagination";
 import ProductSuggestions, {
 	type SuggestedProduct,
 } from "../components/ProductSuggestions";
@@ -845,7 +847,7 @@ export default function Purchases() {
 										<td> {formatDate(document.documentDate)}</td>
 										<td>
 											<button
-												className="font-bold text-[#422afb] hover:underline"
+												className="font-bold text-[#3b82f6] hover:underline"
 												onClick={() => setSelected(document)}
 											>
 												{document.code}
@@ -984,27 +986,13 @@ export default function Purchases() {
 						</table>
 					</div>
 				)}
-				{meta?.totalPages > 1 && (
-					<div className="flex justify-end gap-2 p-3">
-						<button
-							className="erp-btn"
-							disabled={page <= 1}
-							onClick={() => setPage(value => value - 1)}
-						>
-							Trước
-						</button>
-						<span className="px-3 py-2 text-sm">
-							Trang {page}/{meta.totalPages}
-						</span>
-						<button
-							className="erp-btn"
-							disabled={page >= meta.totalPages}
-							onClick={() => setPage(value => value + 1)}
-						>
-							Sau
-						</button>
-					</div>
-				)}
+				<TablePagination
+					total={Number(meta?.total || 0)}
+					page={page}
+					pageSize={Number(meta?.limit || 20)}
+					onPageChange={setPage}
+					itemLabel="chứng từ"
+				/>
 			</div>
 			{open && (
 				<div className="erp-modal-backdrop">
@@ -1030,12 +1018,12 @@ export default function Purchases() {
 								<div className="grid gap-4 md:grid-cols-4">
 									<label>
 										Loại chứng từ
-										<select {...form.register("type")}>
+										<Combobox {...form.register("type")}>
 											<option value="DOMESTIC_INVENTORY">Mua nhập kho</option>
 											<option value="DOMESTIC_NO_INVENTORY">
 												Không qua kho
 											</option>
-										</select>
+										</Combobox>
 									</label>
 									<label className="md:col-span-2">
 										Nhà cung cấp
@@ -1094,24 +1082,24 @@ export default function Purchases() {
 									</label>
 									<label>
 										Ý định thanh toán
-										<select {...form.register("paymentIntent")}>
+										<Combobox {...form.register("paymentIntent")}>
 											<option value="UNPAID">Chưa thanh toán</option>
 											<option value="PAID">Thanh toán khi lưu</option>
-										</select>
+										</Combobox>
 									</label>
 									<label>
 										Phương thức
-										<select {...form.register("paymentMethod")}>
+										<Combobox {...form.register("paymentMethod")}>
 											<option value="CASH">Tiền mặt</option>
 											<option value="BANK">Chuyển khoản</option>
-										</select>
+										</Combobox>
 									</label>
 									<label>
 										Hóa đơn
-										<select {...form.register("invoiceOption")}>
+										<Combobox {...form.register("invoiceOption")}>
 											<option value="WITH_INVOICE">Có hóa đơn GTGT</option>
 											<option value="NO_INVOICE">Không có hóa đơn</option>
-										</select>
+										</Combobox>
 									</label>
 									<label>
 										Người giao
@@ -1142,7 +1130,7 @@ export default function Purchases() {
 									/>
 								)}
 								<div className="overflow-x-auto border rounded">
-									<table ref={lineTableRef} className="erp-table">
+									<table ref={lineTableRef} className="erp-table min-w-[900px]">
 										<thead>
 											<tr>
 												<th className="w-12 text-center">STT</th>
@@ -1177,7 +1165,7 @@ export default function Purchases() {
 													</td>
 													{type === "DOMESTIC_INVENTORY" && (
 														<td>
-															<select
+															<Combobox
 																value={line.warehouseId || 0}
 																onChange={event =>
 																	updateLine(index, {
@@ -1191,12 +1179,12 @@ export default function Purchases() {
 																		{w.name}
 																	</option>
 																))}
-															</select>
+															</Combobox>
 														</td>
 													)}
 													<td>
 														<input
-															className="w-24"
+															className="w-24 min-w-[76px]"
 															type="number"
 															min="0.0001"
 															step="any"
@@ -1212,7 +1200,7 @@ export default function Purchases() {
 														<>
 													<td>
 														<input
-															className="w-32"
+															className="w-32 min-w-[100px]"
 															type="number"
 															min="0"
 															step="any"
@@ -1226,7 +1214,7 @@ export default function Purchases() {
 													</td>
 													<td>
 														<input
-															className="w-20"
+															className="w-20 min-w-[72px]"
 															type="number"
 															min="0"
 															max="100"

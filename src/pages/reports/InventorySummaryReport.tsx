@@ -1,8 +1,11 @@
+import Combobox from "../../components/Combobox";
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Search } from "lucide-react";
 import ReportPeriodFilter from "../../components/ReportPeriodFilter";
+import TablePagination from "../../components/TablePagination";
+import { useClientPagination } from "../../hooks/useClientPagination";
 import { apiV1 } from "../../lib/apiV1";
 import { useCanViewMoney } from "../../hooks/useCanViewMoney";
 import type { InventorySummaryReportV1 } from "../../types";
@@ -53,6 +56,7 @@ export default function InventorySummaryReport() {
 	});
 	const data = query.data?.data;
 	const rows = data?.rows || [];
+	const pagination = useClientPagination(rows);
 	const summary = data?.summary;
 	const categoryValues = data?.valueByCategory || {
 		PRODUCT: 0,
@@ -150,12 +154,12 @@ export default function InventorySummaryReport() {
 				/>
 				{/* <label>
 					Loại
-					<select value={category} onChange={e => setCategory(e.target.value)}>
+					<Combobox value={category} onChange={e => setCategory(e.target.value)}>
 						<option value="">Tất cả loại</option>
 						<option value="PRODUCT">Thành phẩm</option>
 						<option value="MATERIAL">Nguyên liệu</option>
 						<option value="PACKAGING">Bao bì</option>
-					</select>
+					</Combobox>
 				</label> */}
 				<label>
 					Tìm kiếm
@@ -254,12 +258,12 @@ export default function InventorySummaryReport() {
 							error={query.isError ? (query.error as Error).message : null}
 							empty={!rows.length}
 						>
-							{rows.map(row => (
+							{pagination.pagedRows.map(row => (
 								<tr key={`${row.packagingId}-${row.warehouseId}`}>
 									<td>
 										<button
 											type="button"
-											className="text-left font-bold text-[#422afb] hover:underline"
+											className="text-left font-bold text-[#3b82f6] hover:underline"
 											title="Mở sổ chi tiết vật tư"
 											onClick={() =>
 												navigate(
@@ -293,6 +297,7 @@ export default function InventorySummaryReport() {
 						</TableState>
 					</table>
 				</div>
+				<TablePagination total={rows.length} page={pagination.page} pageSize={pagination.pageSize} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} itemLabel="dòng" />
 			</ReportCard>
 		</ReportShell>
 	);

@@ -10,6 +10,8 @@ import {
   costSheetListQuerySchema,
   importIncidentsSchema,
   numericIdParamsSchema,
+  packagingCostSpecSchema,
+  productCostQuerySchema,
   unbilledIncidentQuerySchema,
 } from "@challenge/contracts";
 import { asyncHandler } from "../../common/async-handler";
@@ -46,6 +48,35 @@ costingRouter.get(
   "/warehouses",
   requirePermission("costing.view"),
   asyncHandler(costingController.warehouses),
+);
+costingRouter.get(
+  "/packaging-options",
+  requirePermission("costing.view"),
+  asyncHandler(costingController.packagingOptions),
+);
+costingRouter.get(
+  "/packaging-specs",
+  requirePermission("costing.view"),
+  asyncHandler(costingController.packagingSpecs),
+);
+costingRouter.put(
+  "/packaging-specs/:id",
+  requirePermission("costing.manage"),
+  validateParams(numericIdParamsSchema),
+  validateBody(packagingCostSpecSchema),
+  asyncHandler(costingController.savePackagingSpec),
+);
+costingRouter.delete(
+  "/packaging-specs/:id",
+  requirePermission("costing.manage"),
+  validateParams(numericIdParamsSchema),
+  asyncHandler(costingController.removePackagingSpec),
+);
+costingRouter.get(
+  "/product-costs",
+  requirePermission("costing.view"),
+  validateQuery(productCostQuerySchema),
+  asyncHandler(costingController.productCosts),
 );
 costingRouter.get(
   "/production-orders",

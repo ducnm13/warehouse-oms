@@ -6,6 +6,7 @@ import FilterDrawer, {
 	type FilterField,
 	type FilterValues,
 } from "./FilterDrawer";
+import MonthPicker from "./MonthPicker";
 
 interface ListToolbarProps {
 	search?: React.ReactNode;
@@ -67,13 +68,9 @@ export default function ListToolbar({
 					</div>
 				)}
 				{onMonthChange && (
-					<input
-						type="month"
-						className="erp-month-input"
+					<MonthPicker
 						value={month || ""}
-						onChange={event => onMonthChange(event.target.value)}
-						aria-label="Chọn tháng"
-						title="Chọn tháng"
+						onChange={onMonthChange}
 					/>
 				)}
 				{search}

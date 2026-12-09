@@ -13,3 +13,6 @@ generated-reports/
 # Lịch sử editor và cache Vite không đưa vào repo
 .history/
 .vite/
+
+# Ảnh chat do người dùng tải lên
+public/uploads/

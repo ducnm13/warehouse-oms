@@ -7,13 +7,12 @@ import {
 	Monitor,
 	Globe,
 	X,
-	ChevronLeft,
-	ChevronRight,
 	Eye,
 	FileText,
 } from "lucide-react";
 import { apiV1, legacyApi } from "../lib/apiV1";
 import ListToolbar from "../components/ListToolbar";
+import TablePagination from "../components/TablePagination";
 import type { FilterField, FilterValues } from "../components/FilterDrawer";
 import { exportExcelFile } from "../lib/excelExport";
 import { useMonthFilter } from "../hooks/useMonthFilter";
@@ -284,8 +283,8 @@ const AuditLogs = () => {
 					<h1>Nhật ký hoạt động</h1>
 					<p>Ai thao tác · thao tác gì · thời gian và thiết bị</p>
 				</div>
-				<div className="flex items-center gap-2 rounded-[14px] bg-[#e9e3ff] px-4 py-2.5">
-					<History size={16} className="text-[#422afb]" />
+				<div className="flex items-center gap-2 rounded-[14px] bg-[#eff6ff] px-4 py-2.5">
+					<History size={16} className="text-[#3b82f6]" />
 					<span className="text-xs font-bold uppercase tracking-widest text-[#707eae]">
 						Tổng{" "}
 						<b className="text-[#2b3674]">{total.toLocaleString("vi-VN")}</b>{" "}
@@ -378,7 +377,7 @@ const AuditLogs = () => {
 												</span>
 											</td>
 											<td className="px-4 py-3">
-												<span className="erp-badge bg-[#e9e3ff] text-[#3311db]">
+												<span className="erp-badge bg-[#eff6ff] text-[#2563eb]">
 													{log.action}
 												</span>
 											</td>
@@ -408,7 +407,7 @@ const AuditLogs = () => {
 											</td>
 											<td className="px-4 py-3">
 												<div className="flex items-center gap-2">
-													<div className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#e9e3ff] text-[10px] font-black uppercase text-[#422afb]">
+													<div className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#eff6ff] text-[10px] font-black uppercase text-[#3b82f6]">
 														{(log.userName || "?").charAt(0)}
 													</div>
 													<div className="flex flex-col">
@@ -432,7 +431,7 @@ const AuditLogs = () => {
 											<td className="px-4 py-3 text-right">
 												<Eye
 													size={16}
-													className="text-[#a3aed0] group-hover:text-[#422afb]"
+													className="text-[#a3aed0] group-hover:text-[#3b82f6]"
 												/>
 											</td>
 										</tr>
@@ -454,42 +453,18 @@ const AuditLogs = () => {
 						</tbody>
 					</table>
 				</div>
-				<div className="flex flex-col items-center justify-between gap-3 border-t border-[#e9edf7] bg-[#f9fbff] p-4 md:flex-row">
-					<div className="flex items-center gap-3">
-						<span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-							Trang {page}/{totalPages} · {total.toLocaleString("vi-VN")} bản ghi
-						</span>
-						<select
-							value={limit}
-							onChange={e => setLimit(Number(e.target.value))}
-							className="!h-8 !min-h-0 !px-2 !py-1 !text-[11px]"
-						>
-							{[20, 50, 100, 200].map(size => (
-								<option key={size} value={size}>
-									{size}/trang
-								</option>
-							))}
-						</select>
-					</div>
-					<div className="flex items-center gap-2">
-						<button
-							type="button"
-							className="erp-btn"
-							disabled={page <= 1 || logsQuery.isFetching}
-							onClick={() => setPage(p => Math.max(1, p - 1))}
-						>
-							<ChevronLeft size={14} /> Trước
-						</button>
-						<button
-							type="button"
-							className="erp-btn"
-							disabled={page >= totalPages || logsQuery.isFetching}
-							onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-						>
-							Sau <ChevronRight size={14} />
-						</button>
-					</div>
-				</div>
+				<TablePagination
+					total={Number(meta?.total || 0)}
+					page={page}
+					pageSize={Number(meta?.limit || limit)}
+					onPageChange={setPage}
+					onPageSizeChange={size => {
+						setLimit(size);
+						setPage(1);
+					}}
+					pageSizeOptions={[20, 50, 100, 200]}
+					itemLabel="bản ghi"
+				/>
 			</div>
 
 			{detail && (
@@ -512,7 +487,7 @@ const AuditLogs = () => {
 						</div>
 						<div className="erp-modal-body space-y-4">
 							<div className="flex flex-wrap gap-2">
-								<span className="erp-badge bg-[#e9e3ff] text-[#3311db]">
+								<span className="erp-badge bg-[#eff6ff] text-[#2563eb]">
 									<FileText size={13} /> {detail.action}
 								</span>
 								<span className="erp-badge bg-[#eef2fb] text-[#707eae]">

@@ -245,13 +245,16 @@ async function loadReportData(month: string): Promise<ReportData> {
            GROUP BY packagingId
          ) latest ON latest.maxId=oi.id`,
       ),
-      prisma.product_cost_sheets.findFirst({
+      // Lấy tất cả bảng giá thành đã chốt trước kỳ sau, mới nhất trước.
+      // Nhờ vậy sản phẩm không sản xuất trong tháng vẫn có giá cost của
+      // tháng gần nhất trước đó (carry-forward).
+      prisma.product_cost_sheets.findMany({
         where: {
           status: "POSTED",
-          fromDate: { lt: info.nextDate },
-          toDate: { gte: info.fromDate },
+          toDate: { lt: info.nextDate },
         },
         orderBy: [{ postedAt: "desc" }, { id: "desc" }],
+        take: 36,
         include: { lines: { select: { packagingId: true, unitCost: true, tier: true } } },
       }),
     ]);
@@ -270,11 +273,23 @@ async function loadReportData(month: string): Promise<ReportData> {
   }
   const costingPackCost = new Map<number, number>();
   const costingAssemblyCost = new Map<number, number>();
-  for (const line of costSheet?.lines ?? []) {
-    const cost = num(line.unitCost);
-    if (cost <= 0) continue;
-    const target = line.tier === "ASSEMBLY" ? costingAssemblyCost : costingPackCost;
-    target.set(Number(line.packagingId), (target.get(Number(line.packagingId)) ?? 0) + cost);
+  for (const sheet of costSheet) {
+    const pack = new Map<number, number>();
+    const assembly = new Map<number, number>();
+    for (const line of sheet.lines) {
+      const cost = num(line.unitCost);
+      if (cost <= 0) continue;
+      const target = line.tier === "ASSEMBLY" ? assembly : pack;
+      const packagingId = Number(line.packagingId);
+      target.set(packagingId, (target.get(packagingId) ?? 0) + cost);
+    }
+    for (const [packagingId, cost] of pack) {
+      if (!costingPackCost.has(packagingId)) costingPackCost.set(packagingId, cost);
+    }
+    for (const [packagingId, cost] of assembly) {
+      if (!costingAssemblyCost.has(packagingId))
+        costingAssemblyCost.set(packagingId, cost);
+    }
   }
   const costingCost = new Map<number, number>([...costingPackCost]);
   for (const [packagingId, cost] of costingAssemblyCost) {

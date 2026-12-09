@@ -1,3 +1,4 @@
+import Combobox from "../components/Combobox";
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useReactToPrint } from "react-to-print";
@@ -37,6 +38,8 @@ import ListToolbar from "../components/ListToolbar";
 import type { FilterField, FilterValues } from "../components/FilterDrawer";
 import { exportExcelFile } from "../lib/excelExport";
 import { useCanViewMoney } from "../hooks/useCanViewMoney";
+import TablePagination from "../components/TablePagination";
+import { useClientPagination } from "../hooks/useClientPagination";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -683,6 +686,7 @@ export default function ProductionManagement({
 	const canEditBatch = isDraft || isProgress;
 
 	const rows = docs.data?.data || [];
+	const pagination = useClientPagination(rows);
 	const exportProductionList = () =>
 		exportExcelFile(
 			"quan-ly-san-xuat.xlsx",
@@ -790,7 +794,8 @@ export default function ProductionManagement({
 						Chưa có lệnh sản xuất.
 					</div>
 				) : (
-					<div className="overflow-x-auto">
+					<>
+						<div className="overflow-x-auto">
 						<table className="erp-table">
 							<thead>
 								<tr>
@@ -807,7 +812,7 @@ export default function ProductionManagement({
 								</tr>
 							</thead>
 							<tbody>
-								{rows.map(order => (
+								{pagination.pagedRows.map(order => (
 									<tr
 										key={order.id}
 										className={
@@ -816,7 +821,7 @@ export default function ProductionManagement({
 									>
 										<td>
 											<button
-												className="font-bold text-[#422afb] hover:underline"
+												className="font-bold text-[#3b82f6] hover:underline"
 												onClick={() => setSelected(order)}
 											>
 												{order.code}
@@ -834,7 +839,7 @@ export default function ProductionManagement({
 										<td>
 											{(order.outputs || []).map(d => (
 												<div key={d.id} className="text-sm">
-													<p className="font-medium text-[#422afb]">
+													<p className="font-medium text-[#3b82f6]">
 														{d.packagingName}
 													</p>
 													<small>
@@ -971,6 +976,15 @@ export default function ProductionManagement({
 							</tbody>
 						</table>
 					</div>
+					<TablePagination
+						total={rows.length}
+						page={pagination.page}
+						pageSize={pagination.pageSize}
+						onPageChange={pagination.setPage}
+						onPageSizeChange={pagination.setPageSize}
+						itemLabel="lệnh sản xuất"
+					/>
+					</>
 				)}
 			</div>
 
@@ -1073,7 +1087,7 @@ export default function ProductionManagement({
 										</label>
 										<label>
 											Kho SX{" "}
-											<select
+											<Combobox
 												required
 												disabled={!canEditBatch}
 												value={editForm.warehouseId}
@@ -1090,7 +1104,7 @@ export default function ProductionManagement({
 														{w.name}
 													</option>
 												))}
-											</select>
+											</Combobox>
 										</label>
 										<label>
 											Số lô{" "}

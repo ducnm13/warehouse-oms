@@ -36,7 +36,7 @@ export default function RightDrawer({
 
 	if (!open) return null;
 	return (
-		<div className="fixed inset-0 z-[400] flex justify-end bg-slate-900/55 md:pl-64">
+		<div className="fixed inset-0 z-[400] flex justify-end bg-slate-900/55 md:pl-[288px]">
 			<div
 				className={`flex h-full w-full ${widthClass} max-w-[72rem] flex-col bg-white shadow-2xl`}
 			>

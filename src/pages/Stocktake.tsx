@@ -1,3 +1,4 @@
+import Combobox from "../components/Combobox";
 import React, { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -33,6 +34,7 @@ import TableActions from "../components/TableActions";
 import DetailOptionsMenu from "../components/DetailOptionsMenu";
 import { EntityHistoryButton } from "../components/EntityHistoryButton";
 import ListToolbar from "../components/ListToolbar";
+import TablePagination from "../components/TablePagination";
 import type { FilterField, FilterValues } from "../components/FilterDrawer";
 import { exportExcelFile } from "../lib/excelExport";
 
@@ -648,7 +650,7 @@ export default function Stocktake() {
 					}}
 					onExport={exportStocktakeList}
 					extra={
-						<select
+						<Combobox
 							value={warehouseFilter}
 							onChange={event => {
 								setWarehouseFilter(+event.target.value);
@@ -661,7 +663,7 @@ export default function Stocktake() {
 									{warehouse.name}
 								</option>
 							))}
-						</select>
+						</Combobox>
 					}
 				/>
 				<div className="overflow-x-auto">
@@ -700,7 +702,7 @@ export default function Stocktake() {
 											<td>
 												<button
 													type="button"
-													className="font-bold text-[#422afb]"
+													className="font-bold text-[#3b82f6]"
 													onClick={() => setSelected(document)}
 												>
 													{document.code}
@@ -795,28 +797,13 @@ export default function Stocktake() {
 						</tbody>
 					</table>
 				</div>
-				<div className="flex items-center justify-between p-3 text-sm">
-					<span>Tổng {meta.total || 0} phiếu</span>
-					<div className="flex gap-2">
-						<button
-							className="erp-btn"
-							disabled={page <= 1}
-							onClick={() => setPage(value => value - 1)}
-						>
-							Trước
-						</button>
-						<span className="self-center">
-							Trang {page}/{meta.totalPages || 1}
-						</span>
-						<button
-							className="erp-btn"
-							disabled={page >= Number(meta.totalPages || 1)}
-							onClick={() => setPage(value => value + 1)}
-						>
-							Sau
-						</button>
-					</div>
-				</div>
+				<TablePagination
+					total={Number(meta?.total || 0)}
+					page={page}
+					pageSize={Number(meta?.limit || 20)}
+					onPageChange={setPage}
+					itemLabel="phiếu"
+				/>
 			</div>
 			{open && (
 				<div className="erp-modal-backdrop">
@@ -855,7 +842,7 @@ export default function Stocktake() {
 									</label>
 									<label>
 										Kho kiểm kê
-										<select
+										<Combobox
 											value={warehouseId}
 											required
 											onChange={event =>
@@ -868,7 +855,7 @@ export default function Stocktake() {
 													{warehouse.name}
 												</option>
 											))}
-										</select>
+										</Combobox>
 									</label>
 									<label>
 										Ghi chú
