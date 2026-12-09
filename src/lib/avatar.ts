@@ -7,8 +7,16 @@ const FEMALE_AVATARS = [1, 2, 3, 4].map(
 	n => `/images/avt/avatar-female-${n}.png`,
 );
 
-export const MALE_AVATAR = MALE_AVATARS[0];
-export const FEMALE_AVATAR = FEMALE_AVATARS[0];
+// Đổi số này khi thay bộ ảnh để trình duyệt tải ảnh mới, tránh cache ảnh cũ.
+const AVATAR_VERSION = "20261209";
+
+const versioned = (url: string) => {
+	if (!url.startsWith("/images/avt/") || url.includes("?")) return url;
+	return `${url}?v=${AVATAR_VERSION}`;
+};
+
+export const MALE_AVATAR = versioned(MALE_AVATARS[0]);
+export const FEMALE_AVATAR = versioned(FEMALE_AVATARS[0]);
 
 const hashSeed = (seed: string | number) => {
 	const value = String(seed);
@@ -29,8 +37,8 @@ export const defaultAvatar = (
 ) => {
 	const female = String(gender || "").toUpperCase() === "FEMALE";
 	const files = female ? FEMALE_AVATARS : MALE_AVATARS;
-	if (seed === null || seed === undefined || seed === "") return files[0];
-	return files[hashSeed(seed) % files.length];
+	if (seed === null || seed === undefined || seed === "") return versioned(files[0]);
+	return versioned(files[hashSeed(seed) % files.length]);
 };
 
 export const resolveUserAvatar = (
@@ -45,8 +53,8 @@ export const resolveUserAvatar = (
 		| undefined,
 ) => {
 	if (!user) return MALE_AVATAR;
-	return (
+	return versioned(
 		user.avatarUrl ||
-		defaultAvatar(user.gender, user.id ?? user.username ?? null)
+			defaultAvatar(user.gender, user.id ?? user.username ?? null),
 	);
 };

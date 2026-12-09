@@ -22,7 +22,7 @@ import { confirm } from "../components/ui/confirm";
 import TablePagination from "../components/TablePagination";
 import { useClientPagination } from "../hooks/useClientPagination";
 import { apiV1 } from "../lib/apiV1";
-import { resolveUserAvatar } from "../lib/avatar";
+import { defaultAvatar, resolveUserAvatar } from "../lib/avatar";
 import type { User } from "../types";
 
 interface Permission {
@@ -565,6 +565,11 @@ export default function AdminUsers() {
 													src={resolveUserAvatar(member)}
 													alt=""
 													className="h-full w-full object-cover"
+													onError={event => {
+														const img = event.currentTarget;
+														img.onerror = null;
+														img.src = defaultAvatar(member.gender, member.id);
+													}}
 												/>
 											</span>
 										))}
@@ -705,6 +710,11 @@ export default function AdminUsers() {
 															src={resolveUserAvatar(user)}
 															alt=""
 															className="h-full w-full object-cover"
+															onError={event => {
+																const img = event.currentTarget;
+																img.onerror = null;
+																img.src = defaultAvatar(user.gender, user.id);
+															}}
 														/>
 													</span>
 													<div className="min-w-0">
