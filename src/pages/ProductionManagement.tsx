@@ -469,6 +469,40 @@ export default function ProductionManagement({
 	const duplicate = async (order: ProductionOrderV1) => {
 		const mfgDate = today();
 		const shelf = order.outputs?.[0]?.shelfLifeMonths ?? 24;
+		const outputMap = new Map<
+			number,
+			{ packagingId: number; plannedQuantity: number; note: string }
+		>();
+		for (const output of order.outputs || []) {
+			const plannedQuantity =
+				Number(output.plannedQuantity || 0) ||
+				Number(output.actualQuantity || 0);
+			if (!output.packagingId || plannedQuantity <= 0) continue;
+			const current = outputMap.get(output.packagingId);
+			if (current) {
+				current.plannedQuantity += plannedQuantity;
+			} else {
+				outputMap.set(output.packagingId, {
+					packagingId: output.packagingId,
+					plannedQuantity,
+					note: output.note || "",
+				});
+			}
+		}
+		const outputs = [...outputMap.values()];
+		const materials = (order.materials || [])
+			.map(material => ({
+				packagingId: material.packagingId,
+				plannedQuantity:
+					Number(material.plannedQuantity || 0) ||
+					Number(material.actualQuantity || 0),
+				unit: material.bomUnit || material.unit || "",
+			}))
+			.filter(material => material.packagingId > 0 && material.plannedQuantity > 0);
+		if (!outputs.length) {
+			toast.error("Lệnh gốc không có số lượng thành phẩm để nhân bản");
+			return;
+		}
 		try {
 			const response = await apiV1<ProductionOrderV1>(
 				"/api/v1/production-orders",
@@ -485,12 +519,13 @@ export default function ProductionManagement({
 						targetSachets: order.targetSachets || 0,
 						lossPercent: order.lossPercent || 0,
 						note: (order as any).note || "",
-						outputs: (order.outputs || []).map(output => ({
+						outputs: outputs.map(output => ({
 							packagingId: output.packagingId,
 							plannedQuantity: output.plannedQuantity,
-							allocationPercent: output.allocationPercent || 0,
+							allocationPercent: 0,
 							note: output.note || "",
 						})),
+						materials,
 					}),
 				},
 			);

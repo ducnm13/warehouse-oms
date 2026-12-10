@@ -764,6 +764,44 @@ export default function Production({
 		setOpen(true);
 	};
 	const duplicate = (d: ProductionOrderV1) => {
+		const outputMap = new Map<
+			number,
+			{ packagingId: number; plannedQuantity: number; note: string }
+		>();
+		for (const output of d.outputs || []) {
+			const plannedQuantity =
+				Number(output.plannedQuantity || 0) ||
+				Number(output.actualQuantity || 0);
+			if (!output.packagingId || plannedQuantity <= 0) continue;
+			const current = outputMap.get(output.packagingId);
+			if (current) {
+				current.plannedQuantity += plannedQuantity;
+			} else {
+				outputMap.set(output.packagingId, {
+					packagingId: output.packagingId,
+					plannedQuantity,
+					note: output.note || "",
+				});
+			}
+		}
+		const outputs = [...outputMap.values()];
+		if (!outputs.length) {
+			toast.error("Lệnh gốc không có số lượng thành phẩm để nhân bản");
+			return;
+		}
+		const duplicateMaterials = (d.materials || [])
+			.map(material => ({
+				packagingId: material.packagingId,
+				sku: material.sku,
+				productName: material.productName,
+				packagingName: material.packagingName,
+				unit: material.bomUnit || material.unit || "",
+				quantity:
+					Number(material.plannedQuantity || 0) ||
+					Number(material.actualQuantity || 0),
+				manual: true,
+			}))
+			.filter(material => material.packagingId > 0 && material.quantity > 0);
 		setEditing(null);
 		setCode(nextCode.data || "LSX00001");
 		setNote((d as any).note || "");
@@ -771,13 +809,13 @@ export default function Production({
 		setOrderDate(today());
 		setWarehouseId(d.warehouseId);
 		setLines(
-			d.outputs.map(x => ({
+			outputs.map(x => ({
 				packagingId: x.packagingId,
 				plannedQuantity: x.plannedQuantity,
 				note: x.note || "",
 			})),
 		);
-		setMaterials(materialsFromOrder(d));
+		setMaterials(duplicateMaterials);
 		setMaterialsDirty(true);
 		setOpen(true);
 	};
