@@ -53,7 +53,7 @@ const Layout = ({ children, user, onLogout }: LayoutProps) => {
 					Challenge ERP v2.1.2 · © {new Date().getFullYear()} Công ty TNHH Sản
 					xuất Thương mại Dịch vụ Challenge - Developed by{" "}
 					<a
-						href="https://www.facebook.com/ducnm13/"
+						href="#"
 						target="_blank"
 						rel="noopener noreferrer"
 						className="text-blue-500 hover:underline"
