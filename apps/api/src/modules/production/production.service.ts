@@ -384,7 +384,10 @@ export const productionService = {
       const t = now();
       if (r.status === "DRAFT") {
         await tx.productiondetails.deleteMany({ where: { orderId: id } });
-        await tx.production_order_materials_v1.deleteMany({ where: { orderId: id } });
+        const hasMaterials = Array.isArray(i.materials) && i.materials.length > 0;
+        if (hasMaterials) {
+          await tx.production_order_materials_v1.deleteMany({ where: { orderId: id } });
+        }
         const firstOutput = await tx.productpackagings.findUnique({ where: { id: i.outputs[0].packagingId }, include: { products: true } });
         await tx.productionorders.update({
           where: { id },
@@ -397,7 +400,17 @@ export const productionService = {
             productiondetails: { create: i.outputs.map(x => ({ packagingId: x.packagingId, quantity: x.plannedQuantity, allocation_percent: x.allocationPercent, note: x.note, createdAt: t, updatedAt: t })) }
           }
         });
-        await saveMaterials(tx, id, i.outputs, i.materials);
+        if (hasMaterials) {
+          await saveMaterials(tx, id, i.outputs, i.materials);
+        } else {
+          // Không gửi kèm định mức NVL (ví dụ chỉ sửa số lượng/header ở trang
+          // Quản lý sản xuất): giữ nguyên định mức người dùng đã chỉnh tay.
+          // Chỉ snapshot BOM khi lệnh chưa có dòng NVL nào.
+          const materialCount = await tx.production_order_materials_v1.count({ where: { orderId: id } });
+          if (materialCount === 0) {
+            await saveMaterials(tx, id, i.outputs, undefined);
+          }
+        }
         await syncLinkedIssueMaterials(tx, id, u, t);
       } else {
         // Đang sản xuất: sửa thông tin mẻ + bổ sung (mã lệnh, kho, ngày tạo), giữ nguyên dòng chi tiết & số thực tế đã nhập

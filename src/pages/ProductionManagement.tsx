@@ -288,6 +288,11 @@ export default function ProductionManagement({
 				actualQuantity: number;
 				note: string;
 			}>;
+			materials?: Array<{
+				packagingId: number;
+				plannedQuantity: number;
+				unit?: string;
+			}>;
 		}) => {
 			const { id, version, ...payload } = input;
 			return apiV1<ProductionOrderV1>(`/api/v1/production-orders/${id}`, {
@@ -568,6 +573,17 @@ export default function ProductionManagement({
 			id: selected.id,
 			version: selected.version,
 			...editForm,
+			// Giữ nguyên định mức NVL đang có trên lệnh; trang này chỉ sửa
+			// header/số lượng thành phẩm, không được để API snapshot lại BOM.
+			materials: (selected.materials || [])
+				.map(material => ({
+					packagingId: material.packagingId,
+					plannedQuantity:
+						Number(material.plannedQuantity || 0) ||
+						Number(material.actualQuantity || 0),
+					unit: material.bomUnit || material.unit || "",
+				}))
+				.filter(material => material.packagingId > 0 && material.plannedQuantity > 0),
 		});
 	};
 

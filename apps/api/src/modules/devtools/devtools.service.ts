@@ -422,6 +422,72 @@ const SCRIPTS: DevScript[] = [
 		],
 	},
 	{
+		id: "restore-production-materials-preview",
+		group: "Sản xuất",
+		label: "Khôi phục định mức NVL lệnh SX (xem trước)",
+		description:
+			"Đối chiếu định mức NVL hiện tại của lệnh với phiếu xuất kho NVL đã POSTED. Chỉ xem, không ghi dữ liệu.",
+		command: "npx",
+		args: [
+			"tsx",
+			"scripts/restore-production-materials-from-issues.ts",
+			"--month={{month}}",
+			"--order={{order}}",
+		],
+		dangerous: false,
+		timeoutMs: 180_000,
+		params: [
+			{
+				name: "month",
+				label: "Tháng của lệnh sản xuất (YYYY-MM)",
+				placeholder: "VD: 2026-11",
+				required: true,
+				pattern: "^\\d{4}-(0[1-9]|1[0-2])$",
+			},
+			{
+				name: "order",
+				label: "Mã lệnh (trống = tất cả)",
+				placeholder: "VD: LSX00453",
+				required: false,
+			},
+		],
+	},
+	{
+		id: "restore-production-materials-apply",
+		group: "Sản xuất",
+		label: "Khôi phục định mức NVL lệnh SX (áp dụng)",
+		description:
+			"Khôi phục NVL của lệnh từ phiếu xuất kho đã POSTED. Không sửa BOM chuẩn, không đổi tồn kho. Tự sao lưu trước khi chạy.",
+		command: "npx",
+		args: [
+			"tsx",
+			"scripts/restore-production-materials-from-issues.ts",
+			"--month={{month}}",
+			"--order={{order}}",
+			"--apply",
+			"--yes",
+		],
+		dangerous: true,
+		confirmPhrase: "KHOI PHUC DINH MUC NVL",
+		timeoutMs: 300_000,
+		backupBeforeRun: true,
+		params: [
+			{
+				name: "month",
+				label: "Tháng của lệnh sản xuất (YYYY-MM)",
+				placeholder: "VD: 2026-11",
+				required: true,
+				pattern: "^\\d{4}-(0[1-9]|1[0-2])$",
+			},
+			{
+				name: "order",
+				label: "Mã lệnh (trống = tất cả)",
+				placeholder: "VD: LSX00453",
+				required: false,
+			},
+		],
+	},
+	{
 		id: "restore-stocktake-preview",
 		group: "Kiểm kê kho",
 		label: "Khôi phục kiểm kê (xem trước)",
